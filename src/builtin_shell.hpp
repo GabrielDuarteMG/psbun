@@ -32,12 +32,6 @@ class BuiltinShell
     bool busy() const noexcept;
     // Largest text a filter, a pipe stage or one command's terminal output can hold.
     static constexpr std::size_t text_limit = 512 * 1024;
-    // `run PATH [ARGS]` starts a PS5 program in the owner's tab (Connection, with
-    // platform::ProgramRunner). Off by default: SSH sessions have no tab to give it.
-    void enable_programs(bool enabled) noexcept
-    {
-        programs_enabled_ = enabled;
-    }
     // `bun` copies Bun from app_root to target before running it from there.
     // Tests use their own folders; both strings must outlive the shell.
     void configure_bun(const char *app_root, const char *target) noexcept
@@ -145,7 +139,7 @@ class BuiltinShell
     };
     std::array<EnvEntry, max_env_> env_{};
     int env_count_ = 0;
-    bool programs_enabled_ = false, program_taken_ = false;
+    bool program_taken_ = false;
     std::array<char, 6144> program_args_{};
     std::size_t program_args_size_ = 0;
     const char *bun_app_root_ = platform::bun_app_root, *bun_target_ = platform::bun_target;
@@ -170,8 +164,8 @@ class BuiltinShell
     void next_item() noexcept;
     bool open_output(const char *name, bool append_mode, int &fd) noexcept;
     bool prepare_pipeline() noexcept;
-    // `run` and `bun`: the tab runs the program (see program_requested()).
-    bool program_tab_free(const char *name) noexcept;
+    // `run` and `bun`: the owner (tab or SSH session) runs the program (see program_requested()).
+    bool program_can_run(const char *name) noexcept;
     void request_program(const char *name, std::initializer_list<const char *> lead, int argc,
                          char **argv, int first) noexcept;
     // Pipeline helpers

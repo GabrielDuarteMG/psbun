@@ -2,6 +2,7 @@
 // connection writes the request and sends the launcher to a fake ELF loader, and a fake
 // launcher (using the payload's own request parser) connects back and plays a program.
 #include "fake_run_loader.hpp"
+#include "ssh/command_session.hpp"
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -63,6 +64,24 @@ std::string shell_errors(term::BuiltinShell &shell)
         errors.append(out, shell.read_error(out, sizeof out));
     }
     return errors;
+}
+// Ticks an SSH session until its stdout shows text.
+bool session_wait(term::ssh::CommandSession &session, std::string &out, std::string &err,
+                  std::string_view text, int limit = 2000)
+{
+    char bytes[4096];
+    for (int i = 0; i < limit; ++i)
+    {
+        session.tick();
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        out.append(bytes, session.read_stdout(bytes, sizeof bytes));
+        err.append(bytes, session.read_stderr(bytes, sizeof bytes));
+        if (out.find(text) != std::string::npos)
+            return true;
+    }
+    std::fprintf(stderr, "waiting for [%.*s]; stdout: [%s] stderr: [%s]\n",
+                 static_cast<int>(text.size()), text.data(), out.c_str(), err.c_str());
+    return false;
 }
 } // namespace
 
@@ -167,11 +186,44 @@ int main()
         assert(tab.wait_for("[bun.elf exited with status 5]"));
         loader.thread.join();
     }
+    // SSH exec without a PTY: `ssh ps5 bun --version`. Stdin sent before the launch waits
+    // for the program; the output is exactly the program's and its status is the channel's.
+    {
+        FakeLoader loader;
+        loader.request_path = request;
+        loader.start(false);
+        term::platform::ProgramRunner::Config config;
+        config.request_path = request.c_str();
+        config.launcher_path = launcher.c_str();
+        config.terminfo_directory = terminfo.c_str();
+        config.loader_port = loader.port;
+        config.connect_timeout_ms = 5000;
+        term::ssh::CommandSession e(term::ssh::SessionMode::exec, "bun --version", "/tmp");
+        e.configure_programs(config);
+        e.configure_bun(bun_app.c_str(), bun_target.c_str());
+        assert(e.write("Ada\na\nb") == 7);
+        std::string out, err;
+        char bytes[4096];
+        for (int i = 0; i < 3000 && !e.finished(); ++i)
+        {
+            e.tick();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            out.append(bytes, e.read_stdout(bytes, sizeof bytes));
+            err.append(bytes, e.read_stderr(bytes, sizeof bytes));
+        }
+        assert(e.finished());
+        assert(loader.received_arguments == bun_elf + "|--version|");
+        assert(out.find("name? hi Ada\n") != std::string::npos);
+        assert(out.find("\033[?1049h") != std::string::npos);
+        assert(out.find(" keys=a\nb") != std::string::npos);
+        assert(out.find("exited with status") == std::string::npos);
+        assert(err.empty() && e.exit_status() == 5);
+        loader.thread.join();
+    }
     // Nothing to copy: the shell says why, with status 1, and starts nothing. (Not
     // interactive, so the message stays on the error stream.)
     {
         term::BuiltinShell shell("/tmp", false);
-        shell.enable_programs(true);
         const std::string missing = std::string(directory) + "/no-app-bun";
         shell.configure_bun(missing.c_str(), bun_target.c_str());
         assert(shell.submit("bun"));
@@ -237,12 +289,38 @@ int main()
         assert(tab.wait_for("No such file"));
         assert(!tab.connection.running_program());
     }
-    // A shell without a tab (SSH) refuses.
-    for (const char *command : {"run ", "bun "})
+    // SSH shell with a PTY: the session echoes and sends lines, then raw keys once the
+    // program goes full screen; Ctrl+C is SIGINT; the shell prompt returns.
     {
-        term::BuiltinShell shell("/tmp", false);
-        assert(shell.submit((command + launcher).c_str()));
-        assert(shell_errors(shell).find("not over SSH") != std::string::npos);
+        FakeLoader loader;
+        loader.request_path = request;
+        loader.start(true);
+        term::platform::ProgramRunner::Config config;
+        config.request_path = request.c_str();
+        config.launcher_path = launcher.c_str();
+        config.terminfo_source = launcher.c_str();
+        config.terminfo_directory = terminfo.c_str();
+        config.loader_port = loader.port;
+        config.connect_timeout_ms = 5000;
+        term::ssh::CommandSession s(term::ssh::SessionMode::shell, {}, "/tmp", true);
+        s.configure_programs(config);
+        std::string out, err;
+        assert(session_wait(s, out, err, "/tmp$ "));
+        assert(s.write("run " + launcher + "\r") == launcher.size() + 5);
+        assert(session_wait(s, out, err, "name?"));
+        assert(s.write("Ada\r") == 4);
+        assert(session_wait(s, out, err, "hi Ada"));
+        assert(out.find("Ada\r\n") != std::string::npos); // local echo
+        assert(session_wait(s, out, err, "FULL SCREEN"));
+        assert(s.write("a\rb") == 3);
+        assert(session_wait(s, out, err, " keys=a\nb"));
+        assert(s.write("\x03") == 1);
+        assert(session_wait(s, out, err, "[ps5term-run.elf stopped by signal 2]"));
+        assert(loader.got_interrupt);
+        assert(out.find("\033[?1049l") != std::string::npos);
+        assert(s.write("echo back\r") == 10);
+        assert(session_wait(s, out, err, "back\n/tmp$ "));
+        loader.thread.join();
     }
     std::filesystem::remove_all(bun_app);
     std::filesystem::remove_all(std::string(directory) + "/data");
@@ -253,6 +331,6 @@ int main()
     rmdir((std::string(directory) + "/run").c_str());
     rmdir(directory);
     std::puts("PASS: run: request, loader, launcher token, line and raw input, Ctrl+C as SIGINT, "
-              "exit status, missing loader and program, SSH refusal; bun: install, "
+              "exit status, missing loader and program, SSH shell and exec; bun: install, "
               "arguments, install failure");
 }

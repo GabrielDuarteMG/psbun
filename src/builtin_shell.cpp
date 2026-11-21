@@ -683,20 +683,14 @@ void BuiltinShell::usage(const char *text) noexcept
     std::snprintf(message, sizeof message, "usage: %s\n", text);
     diagnostic(message, 2);
 }
-bool BuiltinShell::program_tab_free(const char *name) noexcept
+bool BuiltinShell::program_can_run(const char *name) noexcept
 {
     char message[128];
-    if (!programs_enabled_)
-    {
-        std::snprintf(message, sizeof message,
-                      "%s: PS5 programs run in PS5Term's own tabs, not over SSH\n", name);
-        diagnostic(message, 1);
-        return false;
-    }
     if (piping_ || pipeline_.count > 1 || redir_fd_ >= 0)
     {
         std::snprintf(message, sizeof message,
-                      "%s: a program takes the whole tab; no pipes or redirection\n", name);
+                      "%s: a PS5 program takes the whole terminal; no pipes or redirection\n",
+                      name);
         diagnostic(message, 2);
         return false;
     }
@@ -1459,7 +1453,7 @@ void BuiltinShell::execute_command(int argc, char **argv) noexcept
     }
     if (cmd == "run")
     {
-        if (!program_tab_free("run"))
+        if (!program_can_run("run"))
             return;
         if (argc < 2)
         {
@@ -1486,7 +1480,7 @@ void BuiltinShell::execute_command(int argc, char **argv) noexcept
     }
     if (cmd == "bun")
     {
-        if (!program_tab_free("bun"))
+        if (!program_can_run("bun"))
             return;
         // Payloads cannot see /app0, so Bun runs from its copy in /data.
         int failure = 0;

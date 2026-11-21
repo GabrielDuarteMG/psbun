@@ -88,7 +88,7 @@ The shell already has the shape of the integration. `bun` and `omp` in [src/buil
 
 That path has not been run on the console. The diary still treats the tab command and the first-use copy as the next step. Nothing here claims that a PS5Term tab has run `bun install`.
 
-Intended interface, own tabs only, same rules as `run` (an ELF loader on port 9021, no pipes or redirection):
+Intended interface, tabs and `ps5term@` SSH sessions, same rules as `run` (an ELF loader on port 9021, no pipes or redirection):
 
 ```text
 /data$ bun --version

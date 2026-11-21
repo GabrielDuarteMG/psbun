@@ -33,7 +33,17 @@ The PS5 has no pseudo-terminal (TTY) for programs, so PS5Term acts as the termin
 | Screen size | `COLUMNS` and `LINES` give the tab's size when it starts; it does not follow a later resize |
 | `TERM` | `xterm-256color`, with its terminfo entry in `/data/ps5term/terminfo` (`TERMINFO`) |
 
-`run` works in PS5Term's own tabs, not in `ps5term@` SSH sessions.
+`run` also works in `ps5term@` SSH sessions, through the same launcher (one launch at a time
+across tabs and SSH):
+
+| | |
+|---|---|
+| `ssh -t` (with a PTY) | Same as a tab: the session echoes and sends whole lines, then raw keys once the program goes full screen; Ctrl+C sends SIGINT |
+| Without a PTY (`ssh -T`, or a command such as `ssh ps5 bun --version`) | Stdin goes to the program as is; the SSH `signal INT` request sends SIGINT |
+| Output | The program's stdout and stderr both arrive on the SSH stdout |
+| End | An interactive session prints `[name exited with status N]` and the prompt; a command prints nothing more and its exit status is the program's (128 + N if a signal stopped it) |
+| Screen size | `COLUMNS` and `LINES` come from the client's terminal (80x24 without a PTY) when the program starts |
+| End of stdin | Not passed on: a program that reads stdin to its end waits until interrupted |
 
 ## Bun (`bun`)
 
@@ -46,7 +56,7 @@ commands are not created (`/data` has no symlinks), and `bun install -g` still f
 links.
 
 The shell's `bun` command runs like `run`, with the same needs (an ELF loader on port 9021)
-and rules (own tabs only, no pipes or redirection):
+and rules (tabs and `ps5term@` SSH sessions, no pipes or redirection):
 
 ```text
 /data$ bun --version

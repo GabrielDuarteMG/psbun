@@ -20,7 +20,6 @@ class Connection
     explicit Connection(platform::LauncherApi api = {}) noexcept
         : pty_api_(api), borrowed_launcher_(api.context != nullptr)
     {
-        builtin_.enable_programs(true); // `run` starts PS5 programs in this tab.
     }
     // Independent PTY borrowed from the app's single Linux VM. Owner outlives us.
     // A command (a static string) runs on the tab's PTY instead of a login shell.

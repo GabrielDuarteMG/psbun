@@ -63,7 +63,7 @@ def build():
     archive = BUILD / 'libowned-ssh.a'
     archive.unlink(missing_ok=True)
     subprocess.run(['ar', 'rcs', str(archive), *map(str, objects)], check=True)
-    common = ['backend/owned_ssh/connection.cpp', 'src/ssh/command_session.cpp',
+    common = ['backend/owned_ssh/connection.cpp', 'src/ssh/command_session.cpp', 'src/platform/program_runner.cpp',
               'src/builtin_shell.cpp', 'src/platform/bun_install.cpp', 'src/platform/system_info.cpp', 'src/platform/filename_expansion.cpp', 'src/platform/disk_usage.cpp', 'src/platform/directory.cpp']
     identity = ['backend/owned_ssh/identity.cpp']
     service = ['backend/owned_ssh/service.cpp', *identity, *common]
@@ -86,7 +86,7 @@ def build():
                         f'-I{ROOT / "third_party/libvterm/include"}', '-c', str(source), '-o', str(vterm_object)], check=True)
         vterm_objects.append(str(vterm_object))
     ui_sources = ['tests/ssh/test_password_settings.cpp', 'src/app.cpp', 'src/linux_environments.cpp', 'src/i18n.cpp', 'src/platform/system_language.cpp', 'src/terminal.cpp',
-                  'src/telnet.cpp', 'src/connection.cpp', 'src/platform/program_runner.cpp', 'src/ssh_service_owned.cpp',
+                  'src/telnet.cpp', 'src/connection.cpp', 'src/ssh_service_owned.cpp',
                   'src/settings.cpp', 'src/pointer.cpp', 'src/diagnostics.cpp',
                   'src/terminal_model.cpp', 'src/terminal_transport.cpp', 'src/scrollback.cpp',
                   'src/platform/launcher.cpp', 'src/platform/pty_launcher.cpp', 'src/platform/guest_agent.cpp',

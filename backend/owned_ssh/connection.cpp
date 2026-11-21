@@ -237,6 +237,8 @@ int Connection::request(WOLFSSH_CHANNEL *channel, const byte *type, word32 size,
             session.pty_rows = rows;
         if (session.guest_handle > 0)
             self->config_.guest->resize(session.guest_handle, session.pty_cols, session.pty_rows);
+        if (session.command)
+            session.command->resize(session.pty_cols, session.pty_rows);
         return WOLFSSH_REQ_ACCEPT;
     }
     // Environment variables: accept and ignore. Clients send TERM, LANG, etc.
@@ -565,11 +567,18 @@ void Connection::tick_session(Session &session, WOLFSSH_CHANNEL *channel) noexce
             size = message.size();
         }
         else if (type == WOLFSSH_SESSION_EXEC && session.has_pty && warp_bootstrap(text))
-            session.command.emplace(SessionMode::shell, std::string_view{}, config_.directory);
+        {
+            session.command.emplace(SessionMode::shell, std::string_view{}, config_.directory,
+                                    session.has_pty);
+            session.command->resize(session.pty_cols, session.pty_rows);
+        }
         else
+        {
             session.command.emplace(type == WOLFSSH_SESSION_EXEC ? SessionMode::exec
                                                                  : SessionMode::shell,
-                                    text, config_.directory);
+                                    text, config_.directory, session.has_pty);
+            session.command->resize(session.pty_cols, session.pty_rows);
+        }
         session.started = true;
     }
     if (linux_login_)
@@ -610,9 +619,6 @@ void Connection::tick_session(Session &session, WOLFSSH_CHANNEL *channel) noexce
         const auto count = session.command->write({session.input.data(), session.input_size});
         session.input_size -= count;
         std::memmove(session.input.data(), session.input.data() + count, session.input_size);
-        // Exec deliberately consumes no stdin. Discard it without changing the command.
-        if (wolfSSH_ChannelGetSessionType(channel) == WOLFSSH_SESSION_EXEC)
-            session.input_size = 0;
     }
     // EOF is latched on arrival, even while wolfSSH still owns unread data.
     // Drain both the transport buffer and our retained tail before forwarding it.

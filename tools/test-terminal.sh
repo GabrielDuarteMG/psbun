@@ -31,7 +31,7 @@ flags=(-std=c++20 -Wall -Wextra -Werror -Isrc)
 "$output"/guest-memory
 "$output"/linux-loader
 "$output"/pty-policy
-"$cxx" "${flags[@]}" tests/terminal/test_ssh_command_session.cpp src/ssh/command_session.cpp src/builtin_shell.cpp src/platform/bun_install.cpp src/platform/system_info.cpp src/platform/filename_expansion.cpp src/platform/disk_usage.cpp src/platform/directory.cpp -o "$output"/ssh-command-session
+"$cxx" "${flags[@]}" tests/terminal/test_ssh_command_session.cpp src/ssh/command_session.cpp src/platform/program_runner.cpp src/builtin_shell.cpp src/platform/bun_install.cpp src/platform/system_info.cpp src/platform/filename_expansion.cpp src/platform/disk_usage.cpp src/platform/directory.cpp -o "$output"/ssh-command-session
 "$cxx" "${flags[@]}" -D__PROSPERO__ -Itests/fakes/ps5-directory tests/terminal/test_native_directory.cpp src/platform/directory.cpp -o "$output"/native-directory
 "$cxx" "${flags[@]}" tests/terminal/test_directory_records.cpp src/platform/directory.cpp -o "$output"/directory-records
 "$cxx" "${flags[@]}" tests/terminal/test_disk_usage.cpp src/platform/filename_expansion.cpp src/platform/disk_usage.cpp -o "$output"/disk-usage
@@ -63,7 +63,7 @@ vterm_objects+=("$output/vterm-objects/terminal_memory.o")
 platform_c_objects=("$output/vterm-objects/pty.o")
 "${HOST_CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror -c tooling/run-payload/run_request.c -o "$output/vterm-objects/run_request.o"
 "$cxx" "${flags[@]}" tests/terminal/test_builtin_connection.cpp src/connection.cpp src/platform/program_runner.cpp src/terminal_transport.cpp src/builtin_shell.cpp src/platform/bun_install.cpp src/platform/system_info.cpp src/platform/filename_expansion.cpp src/platform/disk_usage.cpp src/platform/directory.cpp src/platform/launcher.cpp src/platform/pty_launcher.cpp src/platform/linux_subsystem.cpp src/i18n.cpp src/platform/guest_agent.cpp src/terminal.cpp src/terminal_model.cpp src/scrollback.cpp "${vterm_objects[@]}" "${platform_c_objects[@]}" -o "$output"/builtin-connection
-"$cxx" "${flags[@]}" tests/terminal/test_program_runner.cpp "$output/vterm-objects/run_request.o" src/connection.cpp src/platform/program_runner.cpp src/terminal_transport.cpp src/builtin_shell.cpp src/platform/bun_install.cpp src/platform/system_info.cpp src/platform/filename_expansion.cpp src/platform/disk_usage.cpp src/platform/directory.cpp src/platform/launcher.cpp src/platform/pty_launcher.cpp src/platform/linux_subsystem.cpp src/i18n.cpp src/platform/guest_agent.cpp src/terminal.cpp src/terminal_model.cpp src/scrollback.cpp "${vterm_objects[@]}" "${platform_c_objects[@]}" -o "$output"/program-runner
+"$cxx" "${flags[@]}" tests/terminal/test_program_runner.cpp "$output/vterm-objects/run_request.o" src/connection.cpp src/platform/program_runner.cpp src/ssh/command_session.cpp src/terminal_transport.cpp src/builtin_shell.cpp src/platform/bun_install.cpp src/platform/system_info.cpp src/platform/filename_expansion.cpp src/platform/disk_usage.cpp src/platform/directory.cpp src/platform/launcher.cpp src/platform/pty_launcher.cpp src/platform/linux_subsystem.cpp src/i18n.cpp src/platform/guest_agent.cpp src/terminal.cpp src/terminal_model.cpp src/scrollback.cpp "${vterm_objects[@]}" "${platform_c_objects[@]}" -o "$output"/program-runner
 "$output"/program-runner
 "$cxx" "${flags[@]}" tests/terminal/test_terminal_transport.cpp src/terminal_transport.cpp src/terminal_model.cpp src/scrollback.cpp "${vterm_objects[@]}" -o "$output"/terminal-transport
 "$output"/terminal-transport
