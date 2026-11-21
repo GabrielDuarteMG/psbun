@@ -1499,7 +1499,19 @@ void BuiltinShell::execute_command(int argc, char **argv) noexcept
             diagnostic(message, 1);
             return;
         }
-        request_program("bun", {program.data()}, argc, argv, 1);
+        // /data has no hard links (Bun's default backend off macOS); install/add/update get
+        // --backend=copyfile right after the subcommand unless the user chose one.
+        const char *sub = argc >= 2 ? argv[1] : "";
+        const bool package_cmd = std::strcmp(sub, "install") == 0 || std::strcmp(sub, "i") == 0 ||
+                                 std::strcmp(sub, "add") == 0 || std::strcmp(sub, "a") == 0 ||
+                                 std::strcmp(sub, "update") == 0 || std::strcmp(sub, "up") == 0;
+        bool has_backend = false;
+        for (int i = 2; i < argc; ++i)
+            has_backend = has_backend || std::strncmp(argv[i], "--backend", 9) == 0;
+        if (package_cmd && !has_backend)
+            request_program("bun", {program.data(), sub, "--backend=copyfile"}, argc, argv, 2);
+        else
+            request_program("bun", {program.data()}, argc, argv, 1);
         return;
     }
     if (cmd == "sleep")

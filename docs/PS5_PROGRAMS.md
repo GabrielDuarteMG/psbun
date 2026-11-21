@@ -52,8 +52,9 @@ psbun is the native PS5 port of [Bun](https://bun.sh) in this fork. The full sta
 printed `--version`, evaluated a script, run `Bun.$` and `Bun.spawn`, fetched HTTPS, completed
 a TLSv1.3 handshake, and installed a package with `bun install` (including `--force` and
 `bun add`). That was `/data/ps5term-dev/bun.elf`, not a PS5Term tab. `node_modules/.bin`
-commands are not created (`/data` has no symlinks), and `bun install -g` still fails on those
-links.
+entries become bin shims when `/data` refuses symlinks. Global installs write to
+`BUN_INSTALL_BIN=/data/ps5term/bun/user-bin` (not the app-owned `bun/bin`). Long-running
+servers (`Bun.serve`) have not been validated on the console; prefer a short `-e` script that stops itself.
 
 The shell's `bun` command runs like `run`, with the same needs (an ELF loader on port 9021)
 and rules (tabs and `ps5term@` SSH sessions, no pipes or redirection):
@@ -74,9 +75,11 @@ landed in `/data/ps5term/bun` was a cache, and it was deleted; later launcher ru
 `--cache-dir /data/ps5term-dev/cache`.
 
 For every program it starts, the launcher sets `PS5TERM_TTY=1` (the PS5 Bun treats the tab's
-socket as its terminal), `BUN_INSTALL=/data/ps5term/bun`, `PATH=/data/ps5term/bun/bin` and
-`BUN_JSC_useJIT=0`; `HOME` stays `/data`. Anything that needs a real pseudo-terminal is
-unavailable, because the PS5 kernel has no PTY driver (see below).
+socket as its terminal), `BUN_INSTALL=/data/ps5term/bun`, `BUN_INSTALL_BIN=…/user-bin`,
+`BUN_INSTALL_GLOBAL_DIR=…/install/global`, `PATH` including `user-bin`, `BUN_JSC_useJIT=0`,
+`BUN_CONFIG_MAX_HTTP_REQUESTS=4` and `UV_THREADPOOL_SIZE=2`; `HOME` stays `/data`. Package
+commands get `--backend=copyfile` unless you pass another backend. Anything that needs a real
+pseudo-terminal is unavailable, because the PS5 kernel has no PTY driver (see below).
 
 ## For developers: ncurses and termios
 

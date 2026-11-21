@@ -49,7 +49,12 @@ int main(void)
     setenv("HOME", "/data", 1);
     setenv("PWD", "/data/ps5term-dev", 1);
     setenv("BUN_INSTALL", "/data/ps5term/bun", 1);
-    setenv("PATH", "/data/ps5term/bun/bin", 1);
+    setenv("BUN_INSTALL_BIN", "/data/ps5term/bun/user-bin", 1);
+    setenv("BUN_INSTALL_GLOBAL_DIR", "/data/ps5term/bun/install/global", 1);
+    setenv("PATH", "/data/ps5term/bun/bin:/data/ps5term/bun/user-bin", 1);
+    setenv("BUN_JSC_useJIT", "0", 1);
+    setenv("BUN_CONFIG_MAX_HTTP_REQUESTS", "4", 1);
+    setenv("UV_THREADPOOL_SIZE", "2", 1);
     chdir("/data/ps5term-dev");
 
     posix_spawn_file_actions_t actions;

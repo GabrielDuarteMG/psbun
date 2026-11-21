@@ -76,8 +76,9 @@ int main()
     assert(read_file(target + "/bin/bun.elf") == elf);
     assert(read_file(target + modules + "/a/b.js") == "module.exports = 1;\n");
     assert(read_file(target + "/.installed") == "bun-1.4.4+test\n");
-    for (const char *folder : {"", "/bin", "/install", "/install/global",
-                               "/install/global/node_modules", "/install/global/node_modules/a"})
+    for (const char *folder :
+         {"", "/bin", "/install", "/install/global", "/install/global/node_modules",
+          "/install/global/node_modules/a", "/user-bin"})
         assert(mode_of(target + folder) == 0755);
     for (const char *file :
          {"/bin/bun.elf", "/install/global/node_modules/a/b.js", "/version", "/.installed"})

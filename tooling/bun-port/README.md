@@ -85,6 +85,34 @@ Test harness: `ps5_bun_console.run` stores arguments one per line, so it now ref
 
 Out of scope by the user's decision: the oh-my-pi (`omp`) addon, its global install tree and the `omp` command.
 
+## `bun serve` hang + `install -g` panic mitigation (2026-11-21)
+
+User report: `bun serve` produced no response; after stopping it, `bun install -g omp`
+triggered a kernel panic. No capture of that panic exists in the repo or `/tmp` (the only
+klog on the host, `/tmp/klog.txt`, predates it), so the cause below is inferred. Evidence:
+
+- `/tmp/klog.txt` (host capture from an earlier session on `/data/ps5term-dev/jsc.elf`) repeatedly shows
+  `[KERNEL] WARNING: called fdescfree(), but remain BUDGET_FD_FILE (ret=450–452)` around
+  payload exits, plus a fatal `SIGILL` (privileged instruction) in `jsc.elf`. [INFERENCE]
+  Leaked file descriptors from a hung `serve` are a plausible precursor to the later panic.
+- Docs already record that payloads cannot write `/data/ps5term/bun/bin` (`EACCES`), that
+  `/data` has no hard links/symlinks, and that tab stdio is one TCP socket (crash metadata
+  hangs after `Args:`).
+- `probe_event` proves kqueue+eventfd+timer; uSockets FreeBSD wakeup uses `EVFILT_USER`,
+  which has **not** been probed. `Bun.serve` was never a console gate.
+
+Highest-layer mitigations (no Bun rebuild):
+
+- Shell: inject `--backend=copyfile` after `install`/`add`/`update` unless the user
+  already chose a backend. `bun serve` is passed through (a package.json script named `serve` is legitimate).
+- `ps5term-run.c` and `launch.c`: `BUN_INSTALL_BIN=…/user-bin`,
+  `BUN_INSTALL_GLOBAL_DIR=…/install/global`, `BUN_CONFIG_MAX_HTTP_REQUESTS=4`,
+  `UV_THREADPOOL_SIZE=2`, and `BUN_JSC_useJIT=0` on the dev launcher (it was missing).
+- `ensure_bun_installed` creates `user-bin` and `install/global` under the Bun tree.
+
+Console follow-up for the user: reboot if still wedged; before another heavy install, `ps`
+and `kill` leftover `bun.elf`; avoid long-running `Bun.serve` / large `install -g` until revalidated.
+
 ## Link and compatibility changes
 
 The Sony clang driver forces unified full LTO, incompatible with the Rust ThinLTO inputs. The link uses the FreeBSD ELF driver with explicit SDK startup objects, SDK linker script, PIE and 16 KiB page alignment. Compilation remains targeted to the PS5 SDK. The generic Bun ELF export script avoids the FreeBSD CRT-only `environ` and `__progname` exports.

@@ -65,7 +65,7 @@ These had to work before install could:
 
 ## What install still does not do
 
-- Payloads cannot write to the global bin directory the app installs, `/data/ps5term/bun/bin`. It belongs to uid 1 with mode 755, and payloads run with effective uid 0, which the PS5 does not treat as root (`EACCES`). `bun add -g` works with a writable `BUN_INSTALL_BIN`/`BUN_INSTALL_GLOBAL_DIR`, which is how it was checked.
+- Payloads cannot write to the app-owned global bin directory `/data/ps5term/bun/bin` (uid 1, mode 755; effective uid 0 is not root → `EACCES`). The launcher sets `BUN_INSTALL_BIN=/data/ps5term/bun/user-bin` and `BUN_INSTALL_GLOBAL_DIR=/data/ps5term/bun/install/global`; `ensure_bun_installed` creates those folders. Prefer `bun install` / `bun add` without `-g` for packages under a project; keep global installs small.
 - `process.execPath` is `/data/ps5term/bun/bin/bun.elf` even when another `bun.elf` is running, so `Bun.spawn(process.execPath, …)` starts the installed copy.
 
 ## Other difficulties
@@ -95,7 +95,7 @@ Intended interface, tabs and `ps5term@` SSH sessions, same rules as `run` (an EL
 /data$ bun -e "console.log(require('os').platform())"
 ```
 
-`bun ARGS` runs `/data/ps5term/bun/bin/bun.elf ARGS`. The launcher sets `PS5TERM_TTY=1`, `BUN_INSTALL=/data/ps5term/bun`, `PATH=/data/ps5term/bun/bin` and `BUN_JSC_useJIT=0`. `HOME` stays `/data`.
+`bun ARGS` runs `/data/ps5term/bun/bin/bun.elf ARGS`. The launcher sets `PS5TERM_TTY=1`, `BUN_INSTALL=/data/ps5term/bun`, `BUN_INSTALL_BIN=/data/ps5term/bun/user-bin`, `BUN_INSTALL_GLOBAL_DIR=/data/ps5term/bun/install/global`, `PATH` including `user-bin`, `BUN_JSC_useJIT=0`, `BUN_CONFIG_MAX_HTTP_REQUESTS=4` and `UV_THREADPOOL_SIZE=2`. `HOME` stays `/data`. The shell injects `--backend=copyfile` for `install`/`add`/`update` so `/data` is never asked for hard links. `serve` is not a Bun subcommand: `bun serve` runs a package.json script or file of that name, so the shell passes it through unchanged.
 
 ## Later: oh-my-pi on the console
 

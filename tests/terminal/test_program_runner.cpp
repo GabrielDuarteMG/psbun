@@ -3,6 +3,7 @@
 // launcher (using the payload's own request parser) connects back and plays a program.
 #include "fake_run_loader.hpp"
 #include "ssh/command_session.hpp"
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -231,6 +232,24 @@ int main()
         assert(errors ==
                "bun: could not install Bun to " + bun_target + ": No such file or directory\n");
         assert(shell.exit_status() == 1 && !shell.program_requested());
+    }
+    // Package commands get `--backend=copyfile` right after the subcommand (no hard links
+    // on /data); an explicit backend and other subcommands are left alone.
+    for (const auto &[command, expected] :
+         {std::pair<std::string, std::string>{"bun install -g omp",
+                                              "install|--backend=copyfile|-g|omp|"},
+          {"bun add -g omp --backend=hardlink", "add|-g|omp|--backend=hardlink|"},
+          {"bun run install", "run|install|"}})
+    {
+        term::BuiltinShell shell("/tmp", false);
+        shell.configure_bun(bun_app.c_str(), bun_target.c_str());
+        assert(shell.submit(command.c_str()));
+        for (int i = 0; i < 100 && !shell.program_requested(); ++i)
+            shell.tick();
+        assert(shell.program_requested());
+        std::string actual(shell.program_arguments());
+        std::replace(actual.begin(), actual.end(), '\0', '|');
+        assert(actual == bun_elf + "|" + expected);
     }
 
     // No loader on the port: a clear message, and the shell carries on.

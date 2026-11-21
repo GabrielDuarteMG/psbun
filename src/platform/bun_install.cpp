@@ -291,8 +291,22 @@ bool ensure_bun_installed(const char *app_root, const char *target, int *error) 
 {
     errno = 0;
     const bool installed = install(app_root, target);
-    if (!installed && error)
-        *error = errno ? errno : EIO;
-    return installed;
+    if (!installed)
+    {
+        if (error)
+            *error = errno ? errno : EIO;
+        return false;
+    }
+    // Global installs must not write the app-owned bin/; payloads use user-bin instead.
+    Path user_bin, global_dir;
+    if (!format_path(user_bin, target, "/user-bin") ||
+        !format_path(global_dir, target, "/install/global") || !make_directory(user_bin.data()) ||
+        !make_parents(global_dir.data()) || !make_directory(global_dir.data()))
+    {
+        if (error)
+            *error = errno ? errno : EIO;
+        return false;
+    }
+    return true;
 }
 } // namespace term::platform

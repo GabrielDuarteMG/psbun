@@ -133,3 +133,21 @@ Nothing is installed globally by these optional bootstrappers.
 
 Keep a positive `downloadDataSize` in `sce_sys/param.json`, rebuild, and stage the
 new generated directory. Do not attempt to write to `/app0`.
+
+## Bun `serve` hangs or `install -g` panics the console
+
+- Kernel log (klogsrv TCP 3232) is the source of truth. Look for
+  `BUDGET_FD_FILE`, `fatal signal`, and the Bun child PID after a hung `serve`.
+- Long-running servers (`Bun.serve`) are not validated in a PS5Term tab: stdio is one TCP
+  socket. `serve` is not a Bun subcommand (`bun serve` runs a script or file of that name),
+  so the shell does not block it. For a smoke test use a short `bun -e` script that calls
+  `Bun.serve`, `fetch`s itself, then `server.stop()`.
+- After interrupting a hung Bun, kill leftover `bun.elf` PIDs through shsrv (`ps` / `kill`)
+  before another heavy install. Stale FDs show up as `fdescfree… remain BUDGET_FD_FILE`.
+- Prefer project `bun install` / `bun add` over `bun install -g`. Global installs use
+  `BUN_INSTALL_BIN=/data/ps5term/bun/user-bin` (writable). Never write outside `/data/`.
+- The launcher caps HTTP concurrency (`BUN_CONFIG_MAX_HTTP_REQUESTS=4`) and forces
+  `--backend=copyfile` for package commands (`/data` has no hard links).
+- Dev launcher (`tooling/bun-port/probes/launch.c`) mirrors the same env, including
+  `BUN_JSC_useJIT=0`.
+- See [BUN_PORT.md](BUN_PORT.md) and the console diary [tooling/bun-port/README.md](../tooling/bun-port/README.md).
