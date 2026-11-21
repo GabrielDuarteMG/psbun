@@ -37,7 +37,11 @@ The syscall audit reports zero failures. `elfldr`, `shsrv` and `klogsrv` were st
 
 ## Bun feature progress
 
-**Initial console-validation progress: 17.5% (7 of 40 feature families have a documented passing smoke).** This measures breadth of recorded validation, not full Bun compatibility, implementation completion, reliability, or release readiness. Every family has equal weight and a passing subset counts once; every partial, blocked and unexplored family stays in the denominator. No whole family is certified complete by this score.
+**Initial console-validation progress: 17.5% (7 of 40 feature families have a documented passing smoke).**
+
+■■■■■■■□□□□□□□□□□□□□□□□□□□□□□□□□□□□□□□□□
+
+Seven filled squares are the partial smokes. The 33 empty squares are mapped, blocked, or still unexplored. This measures breadth of recorded validation, not full Bun compatibility, implementation completion, reliability, or release readiness. Every family has equal weight and a passing subset counts once; every partial, blocked and unexplored family stays in the denominator. No whole family is certified complete by this score.
 
 Inventory: the live [Bun docs](https://bun.sh/docs) and [feature index](https://bun.sh/llms.txt), reviewed on 2026-11-20, compared with this port's Bun 1.4.4 records. Results below are inherited from the development-launcher log, whose later runtime section is labeled 2026-11-21; no console tests were run for this assessment. Newer live-doc APIs still need version/availability checks against the pinned source.
 
