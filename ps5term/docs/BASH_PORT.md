@@ -9,11 +9,11 @@ heredocs, subshells and exit status. These are reference results only.
 ## Reproduce
 
 Python 3.12+ and `patch` are needed for preparation. The build container supplies
-Clang/LLD/LLVM 18, make and the pinned SDK; its checkout is mounted at `/work`.
+Clang/LLD/LLVM 18, make and the pinned SDK; this project is mounted at `/ps5term`.
 
 ```sh
 python3.12 tools/prepare-bash.py --fetch
-# Inside ps5term-build, from /work:
+# Inside ps5term-build, from /ps5term:
 python3 tools/build-bash-port.py reference --output build/bash-port/reference-new
 build/bash-port/reference-new/bash --noprofile --norc tests/ssh/full_shell_smoke.bash
 python3 tools/build-bash-port.py ps5 --output build/bash-port/ps5-new

@@ -1,0 +1,102 @@
+# bun-to-ps: host tests and build entry points. tools/build-bun-port.sh stays canonical; Bazel calls it.
+# SPDX-License-Identifier: GPL-3.0-or-later
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+sh_test(
+    name = "bin_shim_test",
+    args = [
+        "bun-to-ps",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_bun_bin_shim.py",
+        "-v",
+    ],
+    # Runs in the real tree; its inputs are not Bazel inputs, so never cached.
+    tags = [
+        "external",
+        "local",
+        "no-sandbox",
+    ],
+    srcs = ["//tools/bazel:in_tree.sh"],
+    data = ["//:MODULE.bazel"],
+)
+
+sh_test(
+    name = "shebang_test",
+    args = [
+        "bun-to-ps",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_shebang.py",
+        "-v",
+    ],
+    # Runs in the real tree; its inputs are not Bazel inputs, so never cached.
+    tags = [
+        "external",
+        "local",
+        "no-sandbox",
+    ],
+    srcs = ["//tools/bazel:in_tree.sh"],
+    data = ["//:MODULE.bazel"],
+)
+
+sh_test(
+    name = "ps5compat_rs_test",
+    args = [
+        "bun-to-ps",
+        "bash",
+        "-c",
+        "'export CARGO_TARGET_DIR=$$TEST_TMPDIR/ps5compat-rs && exec cargo test --manifest-path ps5compat-rs/Cargo.toml'",
+    ],
+    env_inherit = [
+        "PATH",
+        "HOME",
+        "CARGO_HOME",
+        "RUSTUP_HOME",
+    ],
+    # Runs in the real tree; its inputs are not Bazel inputs, so never cached.
+    tags = [
+        "external",
+        "local",
+        "no-sandbox",
+    ],
+    srcs = ["//tools/bazel:in_tree.sh"],
+    data = ["//:MODULE.bazel"],
+)
+
+# Inside the build container: `bazel run //bun-to-ps:build -- compat`.
+sh_binary(
+    name = "build",
+    args = [
+        "bun-to-ps",
+        "bash",
+        "tools/build-bun-port.sh",
+    ],
+    srcs = ["//tools/bazel:in_tree.sh"],
+    data = ["//:MODULE.bazel"],
+)
+
+# Copy bun.elf into the app's ps5term/assets/bun.
+sh_binary(
+    name = "stage",
+    args = [
+        "bun-to-ps",
+        "bash",
+        "tools/build-bun-port.sh",
+        "--stage",
+        "../ps5term/assets/bun",
+    ],
+    srcs = ["//tools/bazel:in_tree.sh"],
+    data = ["//:MODULE.bazel"],
+)

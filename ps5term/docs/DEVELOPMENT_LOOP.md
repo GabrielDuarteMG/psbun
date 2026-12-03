@@ -5,9 +5,9 @@ Only **phat `192.168.86.99`** is authorized. Pro is excluded. Explicit target va
 ## Host checks and build
 
 ```sh
-# Linux build container, mounted at /work:
-docker exec ps5term-build bash -lc 'cd /work && make test HOST_CXX=clang++-18 HOST_CC=clang-18'
-docker exec ps5term-build bash -lc 'cd /work && bash tools/build.sh Folder'
+# Linux build container, ps5term mounted at /ps5term:
+docker exec ps5term-build bash -lc 'cd /ps5term && make test HOST_CXX=clang++-18 HOST_CC=clang-18'
+docker exec ps5term-build bash -lc 'cd /ps5term && bash tools/build.sh Folder'
 # Portable terminal/input/service checks on macOS:
 TEST_OUTPUT_DIR=.local/dev/tests-macos bash tools/test-terminal.sh
 python3 -m unittest discover -s tests -p 'test_hardware_cycle.py' -v

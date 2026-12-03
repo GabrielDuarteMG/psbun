@@ -1,18 +1,19 @@
 # PS5Term - Bun port: development receiver, ps5compat and feasibility probes. GPL-3.0-or-later.
-# Built with the pinned PS5 payload SDK v0.45 (see tools/build-run-payload.sh).
+# Built with the pinned PS5 payload SDK v0.45 (see ps5term/tools/build-run-payload.sh).
 ifdef PS5_PAYLOAD_SDK
     include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk
 else
     $(error PS5_PAYLOAD_SDK is undefined)
 endif
 
-SHSRV := ../../third_party/shsrv
+SHSRV := ../../../ps5term/third_party/shsrv
+RUN_PAYLOAD := ../../../ps5term/tooling/run-payload
 OUT ?= ../../build/bun-port
 CFLAGS := -Wall -Werror -O2 -fPIC -Ips5compat/include -include ps5compat_prelude.h
 CXXFLAGS := -Wall -Werror -O2 -std=c++20
 
-COMPAT_SRC := ps5compat/ps5compat.c ps5compat/spawn.c ps5compat/binshim.c ps5compat/emutls.c ps5compat/fdpath.c ps5compat/syscall_errno.S \
-              ../run-payload/ps5term_tty.c $(SHSRV)/elfldr.c $(SHSRV)/pt.c
+COMPAT_SRC := ps5compat/ps5compat.c ps5compat/spawn.c ps5compat/binshim.c ps5compat/shebang.c ps5compat/emutls.c ps5compat/fdpath.c ps5compat/syscall_errno.S \
+              $(RUN_PAYLOAD)/ps5term_tty.c $(SHSRV)/elfldr.c $(SHSRV)/pt.c
 COMPAT_OBJ := $(patsubst %,$(OUT)/obj/%.o,$(basename $(notdir $(COMPAT_SRC))))
 COMPAT_LDFLAGS := -L$(OUT) -Wl,--whole-archive -lps5compat -Wl,--no-whole-archive \
                   $(shell cat ps5compat/ps5compat.ldflags) -lexecinfo -lkernel_sys
@@ -39,13 +40,13 @@ $(OUT) $(OUT)/obj:
 $(OUT)/recv.elf: recv/recv.c recv/sha256.h | $(OUT)
 	$(CC) $(CFLAGS) -o $@ recv/recv.c
 
-$(OUT)/obj/%.o: ps5compat/%.c ps5compat/ps5compat.h | $(OUT)/obj
+$(OUT)/obj/%.o: ps5compat/%.c ps5compat/ps5compat.h ps5compat/binshim_format.h | $(OUT)/obj
 	$(CC) $(CFLAGS) -I$(SHSRV) -c -o $@ $<
 
 $(OUT)/obj/%.o: ps5compat/%.S | $(OUT)/obj
 	$(CC) -c -o $@ $<
 
-$(OUT)/obj/%.o: ../run-payload/%.c | $(OUT)/obj
+$(OUT)/obj/%.o: $(RUN_PAYLOAD)/%.c | $(OUT)/obj
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 $(OUT)/obj/%.o: $(SHSRV)/%.c | $(OUT)/obj

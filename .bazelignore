@@ -1,0 +1,6 @@
+ps5term/.deps
+ps5term/build
+ps5term/dist
+ps5term/.local
+bun-to-ps/.deps
+bun-to-ps/build

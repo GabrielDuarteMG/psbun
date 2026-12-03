@@ -3,9 +3,13 @@ name: Host tests
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+# Each job runs in the ps5term/ project; bun-to-ps host tests run from the host job.
 jobs:
   host:
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ps5term
     env:
       HOST_CXX: clang++-18
       HOST_CC: clang-18
@@ -17,8 +21,13 @@ jobs:
         run: make test
       - name: Run Linux guest PTY agent acceptance with sanitizers
         run: bash tools/test-guest-agent.sh
+      - name: Run bun-to-ps host tests (no console access)
+        run: python3 -m unittest discover -s ../bun-to-ps/tests -p 'test_*.py' -v
   owned-ssh:
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ps5term
     env:
       HOST_CXX: clang++-18
       HOST_CC: clang-18
@@ -41,6 +50,9 @@ jobs:
           python3 tests/ssh/test_owned_pq.py
   guest-images:
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ps5term
     env:
       HOST_CXX: clang++-18
       HOST_CC: clang-18

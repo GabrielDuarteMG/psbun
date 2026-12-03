@@ -1,10 +1,12 @@
-# PS5Term - the Linux build container "ps5term-build" (docs/DEVELOPMENT_LOOP.md), with what the
+# PS5Term - the Linux build container "ps5term-build" (ps5term/docs/DEVELOPMENT_LOOP.md), with what the
 # Bun port needs on top of the host test compilers: LLVM 23 (the PS5 payload SDK picks the newest
 # llvm-config), Ruby (WebKit's offlineasm), nasm (BoringSSL), CMake/Ninja, and rustup.
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-#   docker build -t ps5term-build -f tooling/bun-port/Dockerfile.build tooling/bun-port
-#   docker run -d --name ps5term-build -v "$PWD:/work" -w /work ps5term-build sleep infinity
+# From the monorepo root (bun-to-ps/ at /work and /bun-to-ps, ps5term/ at /ps5term):
+#   docker build -t ps5term-build -f bun-to-ps/tooling/bun-port/Dockerfile.build bun-to-ps/tooling/bun-port
+#   docker run -d --name ps5term-build -v "$PWD/bun-to-ps:/work" -v "$PWD/bun-to-ps:/bun-to-ps" \
+#     -v "$PWD/ps5term:/ps5term" -w /work ps5term-build sleep infinity
 FROM ubuntu:24.04
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG LLVM_VERSION=23
@@ -20,7 +22,7 @@ ADD --checksum=sha256:${LLVM_DEBS_SHA256} \
 RUN mkdir -p /tmp/llvm && tar xzf /tmp/llvm.tar.gz -C /tmp/llvm \
     && apt-get update && apt-get install -y /tmp/llvm/*.deb \
     && rm -rf /tmp/llvm /tmp/llvm.tar.gz /var/lib/apt/lists/*
-# rustup itself; toolchains live in /work/.deps (RUSTUP_HOME/CARGO_HOME set by the build scripts).
+# rustup itself; toolchains live in /work/.deps (bun-to-ps/.deps; RUSTUP_HOME/CARGO_HOME set by the build scripts).
 RUN curl -fsSL https://sh.rustup.rs -o /tmp/rustup.sh \
     && sh /tmp/rustup.sh -y --no-modify-path --default-toolchain none --profile minimal \
     && mv /root/.cargo/bin/rustup /usr/local/bin/rustup && rm -rf /root/.cargo /root/.rustup /tmp/rustup.sh

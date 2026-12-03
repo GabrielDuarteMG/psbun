@@ -1,14 +1,6 @@
 /* PS5Term - ps5compat Bun bin shims. GPL-3.0-or-later.
  *
- * /data on the PS5 is a nullfs where symlink() and link() fail with EOPNOTSUPP, so Bun writes
- * a bin shim where it would create a bin symlink, and posix_spawn (spawn.c) runs the shim's
- * target in bun.elf. The file is 0755 and holds exactly three lines:
- *   #!/usr/bin/env bun
- *   // bun-ps5-bin-shim <target>
- *   require(require("path").resolve(__dirname, "<target>"));
- * <target> is the symlink text Bun would have used (relative to the shim's directory, or
- * absolute): 1 to 1023 bytes, none of '"', '\\', '\n', '\r', NUL. Line 3 only serves
- * "bun ./node_modules/.bin/x"; spawn.c never executes it. */
+ * The shim format, and what spawn.c runs from it, is documented in binshim_format.h. */
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -17,35 +9,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "binshim_format.h"
 #include "ps5compat.h"
-
-#define SHIM_HEADER "#!/usr/bin/env bun\n// bun-ps5-bin-shim "
-#define SHIM_TARGET_MAX 1023
-#define SHIM_READ_MAX 2048
-
-static int valid_target(const char *target, size_t length)
-{
-    if (length < 1 || length > SHIM_TARGET_MAX)
-        return 0;
-    for (size_t i = 0; i < length; i++)
-        if (target[i] == '"' || target[i] == '\\' || target[i] == '\n' || target[i] == '\r' ||
-            target[i] == '\0')
-            return 0;
-    return 1;
-}
 
 ssize_t ps5compat_bin_shim_parse(const void *bytes, size_t size, const char **target)
 {
-    const size_t header = sizeof SHIM_HEADER - 1;
-    if (!bytes || size <= header || memcmp(bytes, SHIM_HEADER, header))
-        return -1;
-    const char *start = (const char *)bytes + header;
-    size_t rest = size - header;
-    const char *end = memchr(start, '\n', rest < SHIM_TARGET_MAX + 1 ? rest : SHIM_TARGET_MAX + 1);
-    if (!end || !valid_target(start, (size_t)(end - start)))
-        return -1;
-    *target = start;
-    return end - start;
+    return (ssize_t)ps5compat_bin_shim_parse_bytes(bytes, size, target);
 }
 
 static int write_all(int fd, const char *data, size_t size)
@@ -72,8 +41,8 @@ static int write_all(int fd, const char *data, size_t size)
 
 int ps5compat_bin_shim_create(const char *path, const char *target)
 {
-    size_t length = target ? strnlen(target, SHIM_TARGET_MAX + 1) : 0;
-    if (!path || !valid_target(target, length))
+    size_t length = target ? strnlen(target, PS5COMPAT_BIN_SHIM_TARGET_MAX + 1) : 0;
+    if (!path || !ps5compat_bin_shim_valid_target(target, length))
     {
         errno = EINVAL;
         return -1;
@@ -83,7 +52,8 @@ int ps5compat_bin_shim_create(const char *path, const char *target)
         return -1;
     static const char line3[] = "\nrequire(require(\"path\").resolve(__dirname, \"";
     static const char tail[] = "\"));\n";
-    if (write_all(fd, SHIM_HEADER, sizeof SHIM_HEADER - 1) || write_all(fd, target, length) ||
+    if (write_all(fd, PS5COMPAT_BIN_SHIM_HEADER, sizeof PS5COMPAT_BIN_SHIM_HEADER - 1) ||
+        write_all(fd, target, length) ||
         write_all(fd, line3, sizeof line3 - 1) || write_all(fd, target, length) ||
         write_all(fd, tail, sizeof tail - 1) || fchmod(fd, 0755))
     {
@@ -122,7 +92,7 @@ ssize_t ps5compat_bin_shim_read(int dirfd, const char *path, char *buf, size_t s
         errno = EINVAL;
         return -1;
     }
-    char bytes[SHIM_READ_MAX];
+    char bytes[PS5COMPAT_BIN_SHIM_READ_MAX];
     size_t used = 0;
     while (used < sizeof bytes)
     {

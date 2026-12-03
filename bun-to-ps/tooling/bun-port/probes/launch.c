@@ -11,6 +11,7 @@
 #include <spawn.h>
 #include <stdlib.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 
 #include "probe.h"
@@ -50,7 +51,10 @@ int main(void)
     setenv("PWD", "/data/ps5term-dev", 1);
     setenv("BUN_INSTALL", "/data/ps5term/bun", 1);
     setenv("BUN_INSTALL_BIN", "/data/ps5term/bun/user-bin", 1);
+    /* Exists once PS5Term has created the Bun tree; the probe never creates /data/ps5term. */
+    mkdir("/data/ps5term/bun/tmp", 0777);
     setenv("BUN_INSTALL_GLOBAL_DIR", "/data/ps5term/bun/install/global", 1);
+    setenv("TMPDIR", "/data/ps5term/bun/tmp", 1);
     setenv("PATH", "/data/ps5term/bun/bin:/data/ps5term/bun/user-bin", 1);
     setenv("BUN_JSC_useJIT", "0", 1);
     setenv("BUN_CONFIG_MAX_HTTP_REQUESTS", "4", 1);

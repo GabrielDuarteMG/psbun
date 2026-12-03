@@ -1,0 +1,93 @@
+# PS5Term app: host tests and Make entry points. The Makefile stays canonical; Bazel calls it.
+# SPDX-License-Identifier: GPL-3.0-or-later
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+# Same sources and flags as HOST_UNIT_TEST / HOST_TEST_CXXFLAGS in the Makefile.
+cc_test(
+    name = "demo_renderer_test",
+    srcs = [
+        "src/demo_renderer.cpp",
+        "src/demo_renderer.hpp",
+        "src/font_atlas.hpp",
+        "src/i18n.cpp",
+        "src/i18n.hpp",
+        "src/i18n_strings.inc",
+        "src/text_metrics.hpp",
+        "tests/test_demo_renderer.cpp",
+    ],
+    copts = [
+        "-std=c++20",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-Werror",
+        "-ffunction-sections",
+        "-fdata-sections",
+    ],
+    includes = ["src"],
+    # demo_renderer.cpp's console entry point calls Sony APIs; the host link drops it.
+    linkopts = ["-Wl,--gc-sections"],
+    deps = ["@googletest//:gtest_main"],
+)
+
+# Script tests run in the real tree (they write build/ and .local/), so never sandboxed. Their
+# inputs are not Bazel inputs, so results are never cached ("external").
+_LOCAL = [
+    "external",
+    "local",
+    "no-sandbox",
+]
+
+sh_test(
+    name = "terminal_test",
+    args = [
+        "ps5term",
+        "bash",
+        "tools/test-terminal.sh",
+    ],
+    tags = _LOCAL,
+    srcs = ["//tools/bazel:in_tree.sh"],
+    data = ["//:MODULE.bazel"],
+)
+
+sh_test(
+    name = "integration_test",
+    args = [
+        "ps5term",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_*.py",
+    ],
+    tags = _LOCAL,
+    srcs = ["//tools/bazel:in_tree.sh"],
+    data = ["//:MODULE.bazel"],
+)
+
+# `bazel run //ps5term:app -- VAR=value` forwards to make.
+[
+    sh_binary(
+        name = target,
+        args = [
+            "ps5term",
+            "make",
+            target,
+        ],
+        srcs = ["//tools/bazel:in_tree.sh"],
+        data = ["//:MODULE.bazel"],
+    )
+    for target in [
+        "app",
+        "release",
+        "packages",
+        "lint",
+        "deploy",
+    ]
+]

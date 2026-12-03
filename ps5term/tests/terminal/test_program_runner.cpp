@@ -252,6 +252,50 @@ int main()
         assert(actual == bun_elf + "|" + expected);
     }
 
+    // `bunx PACKAGE` runs `bun x`. A bin in user-bin/ runs its shim's target in bun.elf
+    // (installed by the cases above); a name with a slash, a foreign script and a missing
+    // name are unknown commands.
+    write_file(bun_target + "/user-bin/semver",
+               "#!/usr/bin/env bun\n// bun-ps5-bin-shim ../install/global/node_modules/semver/bin/semver.js\n"
+               "require(require(\"path\").resolve(__dirname, \"../install/global/node_modules/semver/bin/semver.js\"));\n");
+    write_file(bun_target + "/user-bin/abs",
+               "#!/usr/bin/env bun\n// bun-ps5-bin-shim /data/x/cli.js\n"
+               "require(require(\"path\").resolve(__dirname, \"/data/x/cli.js\"));\n");
+    write_file(bun_target + "/user-bin/foreign", "#!/bin/sh\necho hi\n");
+    for (const auto &[command, expected] :
+         {std::pair<std::string, std::string>{"bunx cowsay hi", bun_elf + "|x|cowsay|hi|"},
+          {"semver x", bun_elf + "|" + bun_target +
+                           "/user-bin/../install/global/node_modules/semver/bin/semver.js|x|"},
+          {"abs", bun_elf + "|/data/x/cli.js|"}})
+    {
+        term::BuiltinShell shell("/tmp", false);
+        shell.configure_bun(bun_app.c_str(), bun_target.c_str());
+        assert(shell.submit(command.c_str()));
+        for (int i = 0; i < 100 && !shell.program_requested(); ++i)
+            shell.tick();
+        assert(shell.program_requested());
+        std::string actual(shell.program_arguments());
+        std::replace(actual.begin(), actual.end(), '\0', '|');
+        assert(actual == expected);
+    }
+    for (const char *command : {"foreign", "nobin", "user-bin/semver"})
+    {
+        term::BuiltinShell shell("/tmp", false);
+        shell.configure_bun(bun_app.c_str(), bun_target.c_str());
+        assert(shell.submit(command));
+        assert(shell_errors(shell).find("Unknown command") != std::string::npos);
+        assert(shell.exit_status() == 127 && !shell.program_requested());
+    }
+    // Nothing to copy: `bunx` says why, as `bun` does.
+    {
+        term::BuiltinShell shell("/tmp", false);
+        const std::string missing = std::string(directory) + "/no-app-bun";
+        shell.configure_bun(missing.c_str(), bun_target.c_str());
+        assert(shell.submit("bunx cowsay"));
+        assert(shell_errors(shell) == "bunx: could not install Bun to " + bun_target +
+                                          ": No such file or directory\n");
+        assert(shell.exit_status() == 1 && !shell.program_requested());
+    }
     // No loader on the port: a clear message, and the shell carries on.
     {
         unsigned closed_port = 0;

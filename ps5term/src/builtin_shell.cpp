@@ -1,6 +1,7 @@
 // PS5Term - GPL-3.0-or-later.
 #include "builtin_shell.hpp"
 #include "platform/system_info.hpp"
+#include "../../bun-to-ps/tooling/bun-port/ps5compat/binshim_format.h"
 #include <csignal>
 #include <algorithm>
 #include <cctype>
@@ -1308,6 +1309,97 @@ void BuiltinShell::hash_step() noexcept
     append("\n");
     finish();
 }
+
+// Reads the head of a regular file (a bin shim) into bytes; false if it cannot be read.
+static bool read_shim(const char *path, std::array<char, PS5COMPAT_BIN_SHIM_READ_MAX> &bytes,
+                      std::size_t &size) noexcept
+{
+    const int fd = ::open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return false;
+    struct stat info
+    {
+    };
+    bool ok = fstat(fd, &info) == 0 && S_ISREG(info.st_mode);
+    size = 0;
+    while (ok && size < bytes.size())
+    {
+        const ssize_t got = ::read(fd, bytes.data() + size, bytes.size() - size);
+        if (got < 0 && errno == EINTR)
+            continue;
+        if (got < 0)
+            ok = false;
+        if (got <= 0)
+            break;
+        size += static_cast<std::size_t>(got);
+    }
+    ::close(fd);
+    return ok;
+}
+
+bool BuiltinShell::prepare_bun(const char *name, std::array<char, 1024> &program) noexcept
+{
+    if (!program_can_run(name))
+        return false;
+    // Payloads cannot see /app0, so Bun runs from its copy in /data.
+    int failure = 0;
+    const int program_size =
+        std::snprintf(program.data(), program.size(), "%s/bin/bun.elf", bun_target_);
+    if (program_size < 0 || static_cast<std::size_t>(program_size) >= program.size())
+        failure = ENAMETOOLONG;
+    else
+        platform::ensure_bun_installed(bun_app_root_, bun_target_, &failure);
+    if (failure)
+    {
+        char message[256];
+        std::snprintf(message, sizeof message, "%s: could not install Bun to %s: %s\n", name,
+                      bun_target_, std::strerror(failure));
+        diagnostic(message, 1);
+        return false;
+    }
+    return true;
+}
+
+// A bin of a global package install (`bun add -g`) is user-bin/NAME, a shim naming its
+// script (binshim_format.h). Builtins win over package bins, so this runs after them all.
+bool BuiltinShell::run_bun_bin(int argc, char **argv) noexcept
+{
+    const char *name = argv[0];
+    if (name[0] == '\0' || std::strchr(name, '/') || std::strcmp(name, ".") == 0 ||
+        std::strcmp(name, "..") == 0)
+        return false;
+    std::array<char, 1024> shim_path{};
+    const int shim_size =
+        std::snprintf(shim_path.data(), shim_path.size(), "%s/user-bin/%s", bun_target_, name);
+    if (shim_size < 0 || static_cast<std::size_t>(shim_size) >= shim_path.size())
+        return false;
+    std::array<char, PS5COMPAT_BIN_SHIM_READ_MAX> bytes{};
+    std::size_t size = 0;
+    if (!read_shim(shim_path.data(), bytes, size))
+        return false;
+    const char *target = nullptr;
+    const std::ptrdiff_t length = ps5compat_bin_shim_parse_bytes(bytes.data(), size, &target);
+    if (length < 0)
+        return false;
+    // A relative target is relative to user-bin/, where the shim lives.
+    std::array<char, 1024> script{};
+    const int script_size =
+        target[0] == '/'
+            ? std::snprintf(script.data(), script.size(), "%.*s", static_cast<int>(length), target)
+            : std::snprintf(script.data(), script.size(), "%s/user-bin/%.*s", bun_target_,
+                            static_cast<int>(length), target);
+    if (script_size < 0 || static_cast<std::size_t>(script_size) >= script.size())
+    {
+        error(ENAMETOOLONG);
+        return true;
+    }
+    std::array<char, 1024> program{};
+    if (!prepare_bun(name, program))
+        return true;
+    request_program(name, {program.data(), script.data()}, argc, argv, 1);
+    return true;
+}
+
 // ---- Command dispatch ----
 void BuiltinShell::execute_command(int argc, char **argv) noexcept
 {
@@ -1354,6 +1446,8 @@ void BuiltinShell::execute_command(int argc, char **argv) noexcept
             "  programs: run PATH [ARGS] runs a PS5 ELF program in this tab (needs an ELF\n"
             "          loader on port 9021; Ctrl+C interrupts; no TTY, so the size is fixed)\n"
             "          bun [ARGS] runs Bun (first use copies it to /data/ps5term/bun)\n"
+            "          bunx PACKAGE [ARGS] runs a package's bin (bun x)\n"
+            "          NAME [ARGS] runs a global package bin from user-bin (bun add -g)\n"
             "Combine: cmd1 | cmd2, cmd1 ; cmd2, cmd1 && cmd2, cmd1 || cmd2\n"
             "Redirect: > file, >> file, < file, 2> file, 2>&1\n"
             "Wildcards: final filename * and ?; quote literal patterns; Linux has full globbing\n"
@@ -1480,25 +1574,9 @@ void BuiltinShell::execute_command(int argc, char **argv) noexcept
     }
     if (cmd == "bun")
     {
-        if (!program_can_run("bun"))
-            return;
-        // Payloads cannot see /app0, so Bun runs from its copy in /data.
-        int failure = 0;
         std::array<char, 1024> program{};
-        const int program_size =
-            std::snprintf(program.data(), program.size(), "%s/bin/bun.elf", bun_target_);
-        if (program_size < 0 || static_cast<std::size_t>(program_size) >= program.size())
-            failure = ENAMETOOLONG;
-        else
-            platform::ensure_bun_installed(bun_app_root_, bun_target_, &failure);
-        if (failure)
-        {
-            char message[256];
-            std::snprintf(message, sizeof message, "bun: could not install Bun to %s: %s\n",
-                          bun_target_, std::strerror(failure));
-            diagnostic(message, 1);
+        if (!prepare_bun("bun", program))
             return;
-        }
         // /data has no hard links (Bun's default backend off macOS); install/add/update get
         // --backend=copyfile right after the subcommand unless the user chose one.
         const char *sub = argc >= 2 ? argv[1] : "";
@@ -1512,6 +1590,15 @@ void BuiltinShell::execute_command(int argc, char **argv) noexcept
             request_program("bun", {program.data(), sub, "--backend=copyfile"}, argc, argv, 2);
         else
             request_program("bun", {program.data()}, argc, argv, 1);
+        return;
+    }
+    if (cmd == "bunx")
+    {
+        std::array<char, 1024> program{};
+        if (!prepare_bun("bunx", program))
+            return;
+        // `bunx PACKAGE ARGS` is `bun x PACKAGE ARGS`.
+        request_program("bunx", {program.data(), "x"}, argc, argv, 1);
         return;
     }
     if (cmd == "sleep")
@@ -2657,6 +2744,8 @@ void BuiltinShell::execute_command(int argc, char **argv) noexcept
         state_ = State::hashing;
         return;
     }
+    if (run_bun_bin(argc, argv))
+        return;
     diagnostic("Unknown command or invalid arguments. Type help.\n", 127);
 }
 // ---- Command lists ----

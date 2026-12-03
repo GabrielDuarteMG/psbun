@@ -47,6 +47,10 @@ int posix_spawn_file_actions_addclosefrom_np(ps5compat_file_actions_t *actions, 
  * $PS5COMPAT_BUN, else /data/ps5term/bun/bin/bun.elf. */
 const char *ps5compat_bun_path(void);
 
+/* Whether a "#!" script runs in bun.elf: 1 yes, 0 no, -1 ENOMEM. *extra is the interpreter
+ * argument (malloc'd, NULL when none; node arguments are dropped). See shebang.c. */
+int ps5compat_shebang_bun(const void *bytes, size_t size, char **extra);
+
 /* Bun bin shims, written where /data refuses symlinks: a 0755 "#!/usr/bin/env bun" file whose
  * second line is "// bun-ps5-bin-shim <target>" (format and rules in binshim.c). Errors set
  * errno and return -1, except resolve, which returns the errno (0 on success). */

@@ -1,0 +1,7 @@
+# ps5-bun monorepo: bun-to-ps (native Bun port) and ps5term (the PS5Term app).
+# SPDX-License-Identifier: GPL-3.0-or-later
+module(name = "ps5_bun")
+
+bazel_dep(name = "rules_cc", version = "0.2.28")
+bazel_dep(name = "rules_shell", version = "0.10.0")
+bazel_dep(name = "googletest", version = "1.17.0.bcr.2")

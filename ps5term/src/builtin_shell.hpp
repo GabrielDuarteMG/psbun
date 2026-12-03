@@ -164,10 +164,16 @@ class BuiltinShell
     void next_item() noexcept;
     bool open_output(const char *name, bool append_mode, int &fd) noexcept;
     bool prepare_pipeline() noexcept;
-    // `run` and `bun`: the owner (tab or SSH session) runs the program (see program_requested()).
+    // `run`, `bun`, `bunx` and bin shims: the owner (tab or SSH session) runs the program
+    // (see program_requested()).
     bool program_can_run(const char *name) noexcept;
     void request_program(const char *name, std::initializer_list<const char *> lead, int argc,
                          char **argv, int first) noexcept;
+    // Checks that the program can run, then makes sure Bun is in bun_target_ and sets program
+    // to its path. Reports a failure as `name` and returns false.
+    bool prepare_bun(const char *name, std::array<char, 1024> &program) noexcept;
+    // Runs the shim user-bin/NAME (see binshim_format.h) if there is one; false if not.
+    bool run_bun_bin(int argc, char **argv) noexcept;
     // Pipeline helpers
     char *pipe_in_ptr() noexcept
     {

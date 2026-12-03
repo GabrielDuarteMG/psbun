@@ -140,10 +140,10 @@ bool install_marker(const char *target, const char *bytes, std::size_t size) noe
     const int out = open_partial(target, partial);
     return out >= 0 && finish_partial(out, write_all(out, bytes, size), partial, target);
 }
-// Read by the program, which runs as another user.
-bool make_directory(const char *path) noexcept
+// Folders are made with mode, and chmod-ed to it when they already exist.
+bool make_directory(const char *path, mode_t mode = 0755) noexcept
 {
-    if (::mkdir(path, 0755) != 0)
+    if (::mkdir(path, mode) != 0)
     {
         if (errno != EEXIST)
             return false;
@@ -158,7 +158,13 @@ bool make_directory(const char *path) noexcept
             return false;
         }
     }
-    return ::chmod(path, 0755) == 0;
+    return ::chmod(path, mode) == 0;
+}
+// Payloads run as another user and write these; a folder owned by someone else (EPERM on
+// chmod) is accepted as it is.
+bool make_shared_directory(const char *path, mode_t mode) noexcept
+{
+    return make_directory(path, mode) || errno == EPERM;
 }
 // The folders above target, as `mkdir -p` does; existing ones are left as they are.
 bool make_parents(const char *target) noexcept
@@ -297,11 +303,14 @@ bool ensure_bun_installed(const char *app_root, const char *target, int *error) 
             *error = errno ? errno : EIO;
         return false;
     }
-    // Global installs must not write the app-owned bin/; payloads use user-bin instead.
-    Path user_bin, global_dir;
+    // Payloads (effective uid 0, not root) cannot write app-owned 0755 folders; these are theirs.
+    Path user_bin, global_dir, cache, tmp;
     if (!format_path(user_bin, target, "/user-bin") ||
-        !format_path(global_dir, target, "/install/global") || !make_directory(user_bin.data()) ||
-        !make_parents(global_dir.data()) || !make_directory(global_dir.data()))
+        !format_path(global_dir, target, "/install/global") ||
+        !format_path(cache, target, "/install/cache") || !format_path(tmp, target, "/tmp") ||
+        !make_shared_directory(user_bin.data(), 0777) || !make_parents(global_dir.data()) ||
+        !make_shared_directory(global_dir.data(), 0777) ||
+        !make_shared_directory(cache.data(), 0777) || !make_shared_directory(tmp.data(), 01777))
     {
         if (error)
             *error = errno ? errno : EIO;

@@ -1,0 +1,5 @@
+# ps5-bun monorepo - Generated and local-only file exclusions.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+/bazel-*
+.local/

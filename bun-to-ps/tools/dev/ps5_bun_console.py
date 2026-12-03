@@ -24,12 +24,15 @@ import threading
 import time
 from pathlib import Path
 
-from .hardware_cycle import TestWindow
+ROOT = Path(__file__).resolve().parents[2]
+# tools/ and tools/dev/ are namespace packages: with ps5term on sys.path, tools.dev also spans
+# ps5term/tools/dev, so the shared hardware helpers and console lock come from the app project.
+sys.path.insert(0, str(ROOT.parent / 'ps5term'))
+from .hardware_cycle import TestWindow  # noqa: E402
 
 ELFLDR_PORT, SHSRV_PORT, KLOG_PORT, RECV_PORT = 9021, 2323, 3232, 9300
-ROOT = Path(__file__).resolve().parents[2]
 RECV_ELF = ROOT / 'build/bun-port/recv.elf'
-LOCK = ROOT / '.local/dev/console.lock'
+LOCK = ROOT.parent / 'ps5term/.local/dev/console.lock'
 DEV_DIR = '/data/ps5term-dev/'
 WRITABLE = (DEV_DIR, '/data/ps5term/bun/', '/data/homebrew/FAKE99260/')
 REQUIRED_DAEMONS = ('elfldr.elf', 'shsrv.elf', 'klogsrv.elf')

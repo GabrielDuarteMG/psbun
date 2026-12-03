@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# MODULE.bazel is data of every in_tree.sh target: its runfiles symlink leads back to the source tree.
+exports_files(["MODULE.bazel"])

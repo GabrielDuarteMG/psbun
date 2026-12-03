@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # PS5Term - build Bun as a native PS5 payload: bun.elf. Runs inside the
-# ps5term-build container (tooling/bun-port/Dockerfile.build), from /work.
+# ps5term-build container (bun-to-ps/tooling/bun-port/Dockerfile.build), from /work (= bun-to-ps/).
 #
 #   bash tools/build-bun-port.sh [STAGE...]        default: all stages in order
 #   bash tools/build-bun-port.sh --stage DIR       copy bun.elf into DIR
 #
-# Stages: sources icu webkit. Every download is verified against tooling/bun-port/sources.json.
+# Stages: sources icu webkit. Every download is verified against bun-to-ps/tooling/bun-port/sources.json.
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 port="$root/tooling/bun-port"
 deps="$root/.deps/bun-port"
 out="$root/build/bun-port"
-sdk="$root/.deps/backend/ps5-payload-sdk"
+sdk="${PS5_PAYLOAD_SDK:-$root/.deps/backend/ps5-payload-sdk}"
 jobs=${JOBS:-$(nproc)}
 export PS5_PAYLOAD_SDK="$sdk"
 
@@ -66,7 +66,7 @@ apply_patch() {
 ps5_cflags="-DPS5TERM_PS5_PAYLOAD=1 -I$port/ps5compat/include -include ps5compat_prelude.h -fno-omit-frame-pointer -ffunction-sections -fdata-sections"
 # Linker flags for every payload executable: ps5compat (whole archive, with its --wrap list),
 # libexecinfo.a (backtrace over libunwind) from ps5compat, the empty FreeBSD base archives
-# (tooling/bun-port/Makefile EMPTY_SYSLIBS), the SDK's libunwind, and libkernel_sys for
+# (bun-to-ps/tooling/bun-port/Makefile EMPTY_SYSLIBS), the SDK's libunwind, and libkernel_sys for
 # elfldr_spawn.
 ps5_ldflags="-L$out -L$out/syslibs -Wl,--whole-archive -lps5compat -Wl,--no-whole-archive $(tr '\n' ' ' <"$port/ps5compat/ps5compat.ldflags") -lexecinfo -lunwind -lkernel_sys"
 
@@ -210,14 +210,14 @@ stage_webkit() {
     cp "$deps/WebKit/Source/JavaScriptCore/create_hash_table" "$dest/Source/JavaScriptCore"
 }
 
-# Rust std smoke program for the payload target (tooling/bun-port/probes/rust_probe).
+# Rust std smoke program for the payload target (bun-to-ps/tooling/bun-port/probes/rust_probe).
 stage_rustprobe() {
     rust_env
     (cd "$port/probes/rust_probe" && CARGO_TARGET_DIR="$out/rust-probe-target" cargo_ps5 build --release)
     cp "$out/rust-probe-target/x86_64-ps5-freebsd/release/probe_rust" "$out/probe_rust.elf"
 }
 
-# --stage DIR: the app's assets/bun (copied to /data/ps5term/bun by PS5Term on first use).
+# --stage DIR: the app's ps5term/assets/bun (copied to /data/ps5term/bun by PS5Term on first use).
 stage_into() {
     local dest=$1 version
     [[ -f "$out/bun.elf" ]] || die "build bun.elf first"

@@ -1,0 +1,10 @@
+# bun-to-ps - Generated and local-only file exclusions.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+.deps/
+build/
+__pycache__/
+*.pyc
+**/obj/
+*.elf
+*.log

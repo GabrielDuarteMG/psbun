@@ -13,17 +13,29 @@
 #include <array>
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace
 {
+// `bazel test` runs from a read-only runfiles tree and provides TEST_TMPDIR;
+// `make test` uses build/tests.
+std::string test_file(const char *name)
+{
+    const char *dir = std::getenv("TEST_TMPDIR");
+    return std::string{dir != nullptr ? dir : "build/tests"} + "/" + name;
+}
+
 class AssetTextTest : public testing::Test
 {
   protected:
-    static constexpr const char *missing_path = "build/tests/missing-banner.txt";
-    static constexpr const char *asset_path = "build/tests/banner.txt";
+    const std::string missing_file = test_file("missing-banner.txt");
+    const std::string asset_file = test_file("banner.txt");
+    const char *missing_path = missing_file.c_str();
+    const char *asset_path = asset_file.c_str();
 
     void SetUp() override
     {

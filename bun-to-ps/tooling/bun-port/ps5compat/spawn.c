@@ -6,7 +6,7 @@
  * computed from the file actions; descriptors above 2 are never inherited (dup2/open onto
  * them fail with ENOTSUP, close of them is naturally satisfied). Executables:
  *   - an ELF file is loaded as is;
- *   - a script whose "#!" interpreter is bun (directly, or through env) runs in bun.elf;
+ *   - a script whose "#!" interpreter is bun or node (directly, or through env) runs in bun.elf;
  *   - a Bun bin shim (binshim.c) runs its target in bun.elf;
  *   - anything else fails with ENOEXEC.
  * POSIX_SPAWN_SETPGROUP/SETSID cannot be applied to a process the loader already started; the
@@ -298,66 +298,6 @@ static void unmap_file(Image *image)
     image->bytes = NULL;
 }
 
-static int is_bun_name(const char *word, size_t length)
-{
-    const char *base = word;
-    for (size_t i = 0; i < length; i++)
-        if (word[i] == '/')
-            base = word + i + 1;
-    size_t base_length = length - (size_t)(base - word);
-    return (base_length == 3 && !memcmp(base, "bun", 3)) ||
-           (base_length == 7 && !memcmp(base, "bun.elf", 7));
-}
-
-/* Script interpreted by bun? Sets *extra to the optional interpreter argument (owned). */
-static int bun_script(const Image *image, char **extra)
-{
-    *extra = NULL;
-    if (image->size < 2 || memcmp(image->bytes, "#!", 2))
-        return 0;
-    size_t end = 2;
-    while (end < image->size && end < 512 && image->bytes[end] != '\n')
-        end++;
-    const char *line = (const char *)image->bytes + 2;
-    size_t length = end - 2;
-    const char *words[4];
-    size_t lengths[4];
-    int count = 0;
-    for (size_t i = 0; i < length && count < 4;)
-    {
-        while (i < length && (line[i] == ' ' || line[i] == '\t' || line[i] == '\r'))
-            i++;
-        if (i == length)
-            break;
-        words[count] = line + i;
-        while (i < length && line[i] != ' ' && line[i] != '\t' && line[i] != '\r')
-            i++;
-        lengths[count] = (size_t)(line + i - words[count]);
-        count++;
-    }
-    if (count == 0)
-        return 0;
-    int next = 1;
-    if (lengths[0] >= 3 && !memcmp(words[0] + lengths[0] - 3, "env", 3) &&
-        (lengths[0] == 3 || words[0][lengths[0] - 4] == '/'))
-    {
-        if (next < count && lengths[next] == 2 && !memcmp(words[next], "-S", 2))
-            next++;
-        if (next >= count || !is_bun_name(words[next], lengths[next]))
-            return 0;
-        next++;
-    }
-    else if (!is_bun_name(words[0], lengths[0]))
-        return 0;
-    if (next < count)
-    {
-        *extra = strndup(words[next], lengths[next]);
-        if (!*extra)
-            return -1;
-    }
-    return 1;
-}
-
 /* PATH search for posix_spawnp; "name" also matches "name.elf" (PS5 programs). */
 static int search_path(const char *name, char *out, size_t size)
 {
@@ -438,7 +378,7 @@ static int do_spawn(pid_t *out_pid, const char *file, const posix_spawn_file_act
         int shim = target_len >= 0;
         if (shim) /* before unmap_file: target points into the mapping */
             error = ps5compat_bin_shim_resolve(file, target, (size_t)target_len, shim_target);
-        int script = shim ? 1 : bun_script(&image, &extra);
+        int script = shim ? 1 : ps5compat_shebang_bun(image.bytes, image.size, &extra);
         unmap_file(&image);
         if (shim && error)
             goto done;

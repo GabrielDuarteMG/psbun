@@ -48,7 +48,7 @@ across tabs and SSH):
 ## Bun (`bun`)
 
 psbun is the native PS5 port of [Bun](https://bun.sh) in this fork. The full status is
-[BUN_PORT.md](BUN_PORT.md). On a console, through the development launcher, Bun 1.4.4 has
+[BUN_PORT.md](../../bun-to-ps/docs/BUN_PORT.md). On a console, through the development launcher, Bun 1.4.4 has
 printed `--version`, evaluated a script, run `Bun.$` and `Bun.spawn`, fetched HTTPS, completed
 a TLSv1.3 handshake, and installed a package with `bun install` (including `--force` and
 `bun add`). That was `/data/ps5term-dev/bun.elf`, not a PS5Term tab. `node_modules/.bin`

@@ -16,7 +16,7 @@ first, then `docs/MOUSE.md` (what the mouse does and how it is built).
   `docs/MOUSE.md`. The installed `eboot.bin` (sha256 `7fe1bb3b…`) is byte-identical to a
   fresh build of the current source (checked 2026-11-01).
 - **Tests pass on Linux:**
-  `docker exec ps5term-build bash -lc 'cd /work && HOST_CXX=clang++-18 HOST_CC=clang-18 bash tools/test-terminal.sh'`
+  `docker exec ps5term-build bash -lc 'cd /ps5term && HOST_CXX=clang++-18 HOST_CC=clang-18 bash tools/test-terminal.sh'`
   The container has no plain `clang++`, so `make test-terminal` fails there.
 - **On macOS** `make test-terminal` stops at `tests/terminal/test_settings.cpp:11`: its stand-in
   `access()` lacks the `noexcept` that macOS declares. That test belongs to the SSH/settings
@@ -52,7 +52,7 @@ first, then `docs/MOUSE.md` (what the mouse does and how it is built).
 ## Build
 
 ```
-docker exec ps5term-build bash -lc 'cd /work && bash tools/build.sh && python3 tools/package-app.py'
+docker exec ps5term-build bash -lc 'cd /ps5term && bash tools/build.sh && python3 tools/package-app.py'
 ```
 
 The output is `dist/FAKE99260` plus `dist/PS5Term-00.001.000.zip`.

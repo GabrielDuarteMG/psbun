@@ -148,6 +148,6 @@ new generated directory. Do not attempt to write to `/app0`.
   `BUN_INSTALL_BIN=/data/ps5term/bun/user-bin` (writable). Never write outside `/data/`.
 - The launcher caps HTTP concurrency (`BUN_CONFIG_MAX_HTTP_REQUESTS=4`) and forces
   `--backend=copyfile` for package commands (`/data` has no hard links).
-- Dev launcher (`tooling/bun-port/probes/launch.c`) mirrors the same env, including
+- Dev launcher (`bun-to-ps/tooling/bun-port/probes/launch.c`) mirrors the same env, including
   `BUN_JSC_useJIT=0`.
-- See [BUN_PORT.md](BUN_PORT.md) and the console diary [tooling/bun-port/README.md](../tooling/bun-port/README.md).
+- See [BUN_PORT.md](../../bun-to-ps/docs/BUN_PORT.md) and the console diary [bun-to-ps/tooling/bun-port/README.md](../../bun-to-ps/tooling/bun-port/README.md).

@@ -1,0 +1,16 @@
+# PS5 compatibility logic used by the Bun port (bun-to-ps/.deps/bun-port/bun). GPL-3.0-or-later.
+[package]
+name = "ps5compat-rs"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "ps5compat_rs"
+path = "src/lib.rs"
+
+[target.'cfg(unix)'.dependencies]
+libc = "=0.2.189"
+
+[workspace]
