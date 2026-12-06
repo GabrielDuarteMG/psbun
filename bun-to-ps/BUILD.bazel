@@ -75,6 +75,50 @@ sh_test(
     data = ["//:MODULE.bazel"],
 )
 
+sh_test(
+    name = "serve_unit_test",
+    args = [
+        "bun-to-ps",
+        "bash",
+        "-c",
+        "'cd serve && exec bun test test'",
+    ],
+    env_inherit = [
+        "PATH",
+        "HOME",
+    ],
+    # Runs in the real tree; its inputs are not Bazel inputs, so never cached.
+    tags = [
+        "external",
+        "local",
+        "no-sandbox",
+    ],
+    srcs = ["//tools/bazel:in_tree.sh"],
+    data = ["//:MODULE.bazel"],
+)
+
+sh_test(
+    name = "serve_contract_ref_test",
+    args = [
+        "bun-to-ps",
+        "bash",
+        "-c",
+        "'cd serve && CONTRACT_TARGET=ref exec python3 -m unittest discover -s contract -p test_contract.py -v'",
+    ],
+    env_inherit = [
+        "PATH",
+        "HOME",
+    ],
+    # Runs in the real tree; its inputs are not Bazel inputs, so never cached.
+    tags = [
+        "external",
+        "local",
+        "no-sandbox",
+    ],
+    srcs = ["//tools/bazel:in_tree.sh"],
+    data = ["//:MODULE.bazel"],
+)
+
 # Inside the build container: `bazel run //bun-to-ps:build -- compat`.
 sh_binary(
     name = "build",
