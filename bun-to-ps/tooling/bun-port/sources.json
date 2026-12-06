@@ -9,10 +9,10 @@
     "sha256": "3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0"
   },
   "bun": {
-    "version": "1.4.4",
-    "url": "https://codeload.github.com/oven-sh/bun/tar.gz/38afee6c84fcf48c0edb2466aa4b27d287a59c30",
-    "commit": "38afee6c84fcf48c0edb2466aa4b27d287a59c30",
-    "sha256": "64c0d268a6fa9f5e6e5ac40761dacb6b0825b2092f02cd07d772a9018f39e520"
+    "version": "1.4.5",
+    "url": "https://codeload.github.com/oven-sh/bun/tar.gz/a7733435cf40429e3b35c36072769df2052b80f1",
+    "commit": "a7733435cf40429e3b35c36072769df2052b80f1",
+    "sha256": "f9815b6fbf8459d39936cf42cfd1f632b0e90eb5cd56af7437cac4b540bb6cf8"
   },
   "rust": {
     "toolchain": "nightly-2026-09-19"

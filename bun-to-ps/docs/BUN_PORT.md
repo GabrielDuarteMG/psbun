@@ -8,7 +8,7 @@ Bun station 5 port. A native [Bun](https://bun.sh) payload for a jailbroken Play
 
 The terminal app is still PS5Term. psbun is the name of this port: Bun running as a PS5 payload on the console's own FreeBSD, not inside PS5Term's RISC-V Linux guest. The dated console log is [tooling/bun-port/README.md](../tooling/bun-port/README.md). This page is the narrative. It does not repeat every PID.
 
-Bun here is 1.4.4 (`38afee6c84fcf48c0edb2466aa4b27d287a59c30` in [tooling/bun-port/sources.json](../tooling/bun-port/sources.json)). The target is the FreeBSD 11 ABI of ps5-payload-sdk v0.45 (`x86_64-ps5-freebsd` for Rust, `x86_64-sie-ps5` / `__PROSPERO__` for C and C++).
+Bun here is 1.4.5 (`a7733435cf40429e3b35c36072769df2052b80f1` in [tooling/bun-port/sources.json](../tooling/bun-port/sources.json)). The target is the FreeBSD 11 ABI of ps5-payload-sdk v0.45 (`x86_64-ps5-freebsd` for Rust, `x86_64-sie-ps5` / `__PROSPERO__` for C and C++).
 
 ## Where the shape comes from
 
@@ -28,7 +28,7 @@ After those fixes, this set passes:
 
 | Command | Result |
 | --- | --- |
-| `--version` | `1.4.4` |
+| `--version` | `1.4.5` |
 | `-e 'console.log(process.platform, process.arch, 1+1)'` | `freebsd x64 2` |
 | `` Bun.$`echo hi` `` | `hi` |
 | `Bun.spawn` of `bun.elf -e 'console.log(7)'` | `7`, exit 0 |

@@ -2,6 +2,32 @@
 
 The narrative is [docs/BUN_PORT.md](../../docs/BUN_PORT.md) (psbun, Bun station 5 port). This file is the console log.
 
+## Bun 1.4.5 security update (2026-12-06)
+
+Upstream `bun-v1.4.5` = `a7733435cf40429e3b35c36072769df2052b80f1` (tarball SHA-256 `f9815b6fbf8459d39936cf42cfd1f632b0e90eb5cd56af7437cac4b540bb6cf8`). The 23 files the PS5 port changes were not touched upstream between 1.4.4 and 1.4.5; the PS5 commit cherry-picked without conflicts and its diff is identical to the 1.4.4 one. `scripts/build/deps/webkit.ts` is unchanged, so WebKit and ICU were not rebuilt. `.deps/bun-port/bun` branch `ps5-1.4.5` holds the tree (`ps5-1.4.4` keeps the previous one); the 1.4.4 binaries are kept as `build/bun-port/bun-1.4.4.elf` and `bun-profile-1.4.4`.
+
+The build (`ninja -C build/ps5`) exited 0. Stripped `bun.elf`: 120539608 bytes, SHA-256 `4f64809de5913a62af2415e17bcf3e5df8e5017e91123bded82c39feb1b7927d`. `bun-profile` passed `audit_syscalls.py`: 36 syscall sites, zero failures. The export check passed with 818 exported symbols; the upstream FreeBSD checks report the same four differences as the 1.4.4 binary (SDK shared libraries, `__gxx_personality_v0`, `thread_atexit_init`, ELF type / PT_TLS).
+
+Console (192.168.68.118; `elfldr`, `shsrv`, `klogsrv` running before and after), `bun.elf` uploaded to `/data/ps5term-dev/bun.elf` (upload SHA-256 as above), each run through `launch` with exit 0:
+
+| Command | Output |
+| --- | --- |
+| `--version` | `1.4.5` |
+| `-e 'console.log(process.platform, process.arch, 1+1)'` | `freebsd x64 2` |
+| `process.versions.llhttp`, `bun:sqlite` `select sqlite_version()` | `9.4.4 3.54.1` |
+| `Bun.zstdDecompressSync(Bun.zstdCompressSync('hi'))` | `hi` |
+| `` Bun.$`echo hi` `` | `hi` |
+| `Bun.spawn` of `bun.elf -e 'console.log(7)'` | `7`, exit 0 |
+| `fetch` google.com, example.com | `200 200` |
+| `tls.connect` to google.com | `TLSv1.3 true` |
+| `dns.lookup('example.com')` | `ok` |
+| `--cwd=/data/ps5term-dev/t145 install --cache-dir /data/ps5term-dev/cache --backend=copyfile` (dependency `is-number@^7.0.0`) | `bun install v1.4.5 (a7733435c)`, `+ is-number@7.0.0`, 1 package installed |
+| same with `install --force` | `+ is-number@7.0.0`, 1 package installed |
+| same with `add semver` | `installed semver@7.8.6 with binaries: semver` |
+| `require('/data/ps5term-dev/t145/node_modules/semver').valid('1.2.3')` | `1.2.3` |
+
+`/data/ps5term-dev/t145` was removed afterwards with `fs.rmSync`.
+
 ## Console gate stopped (2026-11-20)
 
 The Bun executable linked and stripped successfully (120441032 bytes).

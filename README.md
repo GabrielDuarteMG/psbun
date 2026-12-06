@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>psbun</strong> (Bun station 5 port) is a native
-  <a href="https://bun.sh">Bun</a> 1.4.4 payload for a jailbroken PlayStation 5.<br />
+  <a href="https://bun.sh">Bun</a> 1.4.5 payload for a jailbroken PlayStation 5.<br />
   By <a href="https://github.com/GabrielDuarteMG"><strong>Gabriel Duarte</strong> (@GabrielDuarteMG)</a>.
 </p>
 
@@ -24,7 +24,7 @@ After those fixes, this set passes:
 
 | Command | Result |
 | --- | --- |
-| `--version` | `1.4.4` |
+| `--version` | `1.4.5` |
 | `-e 'console.log(process.platform, process.arch, 1+1)'` | `freebsd x64 2` |
 | `` Bun.$`echo hi` `` | `hi` |
 | `Bun.spawn` of `bun.elf -e 'console.log(7)'` | `7`, exit 0 |
