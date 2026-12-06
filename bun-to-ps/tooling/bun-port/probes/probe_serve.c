@@ -96,12 +96,22 @@ static int check_a(int *out_fd, struct sockaddr_in *bound)
         CHECK_FAIL("A", "socket/bind/listen errno=%d", errno);
         return 1;
     }
+    int failed = 0;
     int fl = fcntl(fd, F_GETFL), fd_flags = fcntl(fd, F_GETFD);
+    PROBE_LOG(NAME, "check A: F_GETFL=%#x (O_NONBLOCK %s) F_GETFD=%#x (FD_CLOEXEC %s)", fl,
+              fl >= 0 && (fl & O_NONBLOCK) ? "set" : "missing", fd_flags,
+              fd_flags >= 0 && (fd_flags & FD_CLOEXEC) ? "set" : "missing");
     if (fl < 0 || !(fl & O_NONBLOCK) || fd_flags < 0 || !(fd_flags & FD_CLOEXEC))
     {
         CHECK_FAIL("A", "flag not set F_GETFL=%#x F_GETFD=%#x", fl, fd_flags);
-        close(fd);
-        return 1;
+        failed = 1;
+        /* Set them by hand so the accept check below can never block and E still runs. */
+        if (fl < 0 || fcntl(fd, F_SETFL, fl | O_NONBLOCK) || fcntl(fd, F_SETFD, FD_CLOEXEC))
+        {
+            CHECK_FAIL("A", "fcntl fallback errno=%d", errno);
+            close(fd);
+            return 1;
+        }
     }
     int got = accept(fd, NULL, NULL);
     if (got >= 0 || errno != EAGAIN)
@@ -109,12 +119,14 @@ static int check_a(int *out_fd, struct sockaddr_in *bound)
         CHECK_FAIL("A", "empty accept returned %d errno=%d (want EAGAIN)", got, got < 0 ? errno : 0);
         if (got >= 0)
             close(got);
-        close(fd);
-        return 1;
+        failed = 1;
     }
-    CHECK_OK("A");
+    else
+        PROBE_LOG(NAME, "check A: empty accept is EAGAIN");
+    if (!failed)
+        CHECK_OK("A");
     *out_fd = fd;
-    return 0;
+    return failed;
 }
 
 static int marker;

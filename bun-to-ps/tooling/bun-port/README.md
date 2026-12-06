@@ -2,6 +2,32 @@
 
 The narrative is [docs/BUN_PORT.md](../../docs/BUN_PORT.md) (psbun, Bun station 5 port). This file is the console log.
 
+## Bun.serve bring-up (2026-12-06)
+
+Console 192.168.68.118, `elfldr`/`shsrv`/`klogsrv` running, `/data/ps5term-dev/bun.elf` = the 1.4.5 build above (SHA-256 `4f64809d…`). `probes/probe_serve.c` checks what uSockets' `Bun.serve` relies on; `python3 -m tools.dev.ps5_bun_console run build/bun-port/probe_serve.elf`:
+
+```
+[probe_serve] check A: F_GETFL=0x6 (O_NONBLOCK set) F_GETFD=0 (FD_CLOEXEC missing)
+[probe_serve] check A: FAIL flag not set F_GETFL=0x6 F_GETFD=0
+[probe_serve] check A: empty accept is EAGAIN
+[probe_serve] check B: ok
+[probe_serve] check C: diag batch ret=-1 errno=2 sent=1 readable=0 batch-abort=yes
+[probe_serve] check D: setsockopt SO_ACCEPTFILTER dataready ret=-1 errno=2
+[probe_serve] check D: ok
+[probe_serve] check E: ok
+FAIL probe_serve 22
+```
+
+- A: `socket(SOCK_NONBLOCK|SOCK_CLOEXEC)` honours `SOCK_NONBLOCK` (FreeBSD `O_NONBLOCK` is `0x4`) and ignores `SOCK_CLOEXEC`. An empty non-blocking `accept` is `EAGAIN`, so uSockets' accept loop cannot block.
+- B: `EVFILT_USER` add, `NOTE_TRIGGER` from another thread and `EV_CLEAR` all work, so uSockets' async wakeup (thread pool, HTTP client thread, signals, DNS) is sound.
+- C (diagnostic): a change batch whose first entry fails (`EV_DELETE` of an absent filter, `ENOENT`) with no event list aborts the rest; the following `EV_ADD` is not applied. This is FreeBSD semantics.
+- D: there is no `dataready` accept filter (`ENOENT`). uSockets ignores the failure and accepts without it.
+- E: loopback connect, `accept4(SOCK_NONBLOCK|SOCK_CLOEXEC)`, ping/pong all pass.
+
+`serve/console/smoke.js` on the unmodified binary (`launch /data/ps5term-dev/bun.elf /data/ps5term-dev/serve/console/smoke.js`): `plain 200 ok`, `file 200 791`, `stopped`, `exit=0`. `Bun.serve`, a `Bun.file` read through the thread pool and in-process `fetch` through the HTTP client thread all work. The 2026-11-21 report was the `bun serve` CLI subcommand (a package script passthrough), not `Bun.serve`.
+
+No fix applied. The only failed check is the missing `FD_CLOEXEC`. A spawned child gets only fds 0–2 (`ps5compat/spawn.c`), so the flag has no observable effect, and `CLAUDE.md` §3 allows native changes only when they are proven necessary. The `__wrap_socket` row of the plan stays unapplied unless a contract test depends on it. Check C would matter only if a socket never became readable; no test showed that.
+
 ## Bun 1.4.5 security update (2026-12-06)
 
 Upstream `bun-v1.4.5` = `a7733435cf40429e3b35c36072769df2052b80f1` (tarball SHA-256 `f9815b6fbf8459d39936cf42cfd1f632b0e90eb5cd56af7437cac4b540bb6cf8`). The 23 files the PS5 port changes were not touched upstream between 1.4.4 and 1.4.5; the PS5 commit cherry-picked without conflicts and its diff is identical to the 1.4.4 one. `scripts/build/deps/webkit.ts` is unchanged, so WebKit and ICU were not rebuilt. `.deps/bun-port/bun` branch `ps5-1.4.5` holds the tree (`ps5-1.4.4` keeps the previous one); the 1.4.4 binaries are kept as `build/bun-port/bun-1.4.4.elf` and `bun-profile-1.4.4`.
