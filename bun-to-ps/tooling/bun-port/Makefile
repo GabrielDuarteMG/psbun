@@ -17,7 +17,7 @@ COMPAT_SRC := ps5compat/ps5compat.c ps5compat/spawn.c ps5compat/binshim.c ps5com
 COMPAT_OBJ := $(patsubst %,$(OUT)/obj/%.o,$(basename $(notdir $(COMPAT_SRC))))
 COMPAT_LDFLAGS := -L$(OUT) -Wl,--whole-archive -lps5compat -Wl,--no-whole-archive \
                   $(shell cat ps5compat/ps5compat.ldflags) -lexecinfo -lkernel_sys
-PROBES := probe_tls probe_exec probe_event probe_spawn probe_child probe_keys probe_fcntl probe_mmap probe_connect probe_umtx probe_openat probe_getdents probe_fdpath probe_faccessat
+PROBES := probe_tls probe_exec probe_event probe_spawn probe_child probe_keys probe_fcntl probe_mmap probe_connect probe_umtx probe_openat probe_getdents probe_fdpath probe_faccessat probe_serve
 
 # FreeBSD base libraries that crates (libc, std) and build systems name with -l but whose
 # functions a payload either gets from the SDK's libc/libkernel or must not use at all. Their
