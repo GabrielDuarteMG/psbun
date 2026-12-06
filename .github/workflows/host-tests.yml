@@ -23,6 +23,13 @@ jobs:
         run: bash tools/test-guest-agent.sh
       - name: Run bun-to-ps host tests (no console access)
         run: python3 -m unittest discover -s ../bun-to-ps/tests -p 'test_*.py' -v
+      - name: ps5compat-rs fmt, clippy, test
+        run: cargo fmt --manifest-path ../bun-to-ps/ps5compat-rs/Cargo.toml -- --check && cargo clippy --manifest-path ../bun-to-ps/ps5compat-rs/Cargo.toml --all-targets -- -D warnings && cargo test --manifest-path ../bun-to-ps/ps5compat-rs/Cargo.toml
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: psbun-serve unit and reference contract tests
+        run: cd ../bun-to-ps/serve && bun test test && CONTRACT_TARGET=ref BUN_REF="$(command -v bun)" python3 -m unittest discover -s contract -p 'test_*.py' -v
   owned-ssh:
     runs-on: ubuntu-24.04
     defaults:

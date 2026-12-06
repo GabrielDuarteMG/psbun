@@ -2,6 +2,7 @@
 /// and effective uid 0, so ownership checks on directories it created must use this, not getuid.
 #[cfg(unix)]
 pub fn file_owner_uid() -> libc::uid_t {
+    // SAFETY: geteuid(2) takes no arguments, touches no memory and cannot fail.
     unsafe { libc::geteuid() }
 }
 

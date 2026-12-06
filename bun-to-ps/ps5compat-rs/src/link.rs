@@ -54,7 +54,10 @@ mod tests {
 
     #[test]
     fn relative_link_path() {
-        assert_eq!(join(".bin/x", b"../a").as_deref(), Some(b".bin/../a".as_slice()));
+        assert_eq!(
+            join(".bin/x", b"../a").as_deref(),
+            Some(b".bin/../a".as_slice())
+        );
     }
 
     #[test]
