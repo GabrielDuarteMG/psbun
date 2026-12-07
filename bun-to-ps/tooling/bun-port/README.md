@@ -26,7 +26,20 @@ FAIL probe_serve 22
 
 `serve/console/smoke.js` on the unmodified binary (`launch /data/ps5term-dev/bun.elf /data/ps5term-dev/serve/console/smoke.js`): `plain 200 ok`, `file 200 791`, `stopped`, `exit=0`. `Bun.serve`, a `Bun.file` read through the thread pool and in-process `fetch` through the HTTP client thread all work. The 2026-11-21 report was the `bun serve` CLI subcommand (a package script passthrough), not `Bun.serve`.
 
-No fix applied. The only failed check is the missing `FD_CLOEXEC`. A spawned child gets only fds 0–2 (`ps5compat/spawn.c`), so the flag has no observable effect, and `CLAUDE.md` §3 allows native changes only when they are proven necessary. The `__wrap_socket` row of the plan stays unapplied unless a contract test depends on it. Check C would matter only if a socket never became readable; no test showed that.
+No fix applied. The only failed check is the missing `FD_CLOEXEC`. A spawned child gets only fds 0–2 (`ps5compat/spawn.c`), so the flag has no observable effect, and `CLAUDE.md` §3 allows native changes only when they are proven necessary. The plan's `__wrap_socket` row stays unapplied unless a contract test depends on it.
+
+Contract suite, first psbun run (`serve/contract`, 43 tests): 40 passed. The three failures and their causes:
+
+- `process.memoryUsage.rss()` throws `ENOMEM` on the console. `getRSS` reads `sysctl({KERN_PROC_PID})` into the SDK's `struct kinfo_proc`; [INFERENCE] Sony's struct is larger. psbun-serve now reports `rssBytes: null` there, and the soak reads RSS from shsrv `ps`. No native change: the RSS memory limit is unavailable on psbun.
+- Backpressure: the PS5 pulled only 256 KiB while the client paused (backpressure works). The small send buffer stalled the write, and Bun's 4 s `idleTimeout` then closed the socket mid-body. The test now runs on its own instance with a 30 s idle timeout.
+- Keep-alive requests closed without a response (8 of 1,800 under 8-way load). Probe check F (`EV_RECEIPT`, one receipt slot per change) passes: `ret=2`, `[0] EV_ERROR data=2`, `[1] EV_ERROR data=0`, and the `EV_ADD` after the failed delete is applied. So a FreeBSD `kevent64` shim fix in uSockets is possible. Built and tested, it did not change the count. The count drops to 0 with `idleTimeout=30`, and ref shows the same rate over long runs (7,184 of 1.43 M requests in its 30 min soak). The cause is upstream: uSockets' timer ticks every 4 s, and a keep-alive socket idle at the tick can be closed between two requests. The `EV_RECEIPT` patch was reverted (branch `ps5-1.4.5` back at `72a4658b`, console `bun.elf` back to SHA-256 `4f64809d…`). In `kqueue_change` the write delete that can hit `ENOENT` is the last change, so the batch abort drops nothing after it.
+- `DrainTimeout`: the server logged `drain timeout` 2000 ms after `shutdown begin`. The 15 s the test saw was harness latency (shell `kill`, plus `launch`'s exit reporting). The test now measures the server's own log timestamps.
+
+shsrv's `procstat -f` prints nothing and `sysctl` is not available through it, so psbun-serve counts descriptors in-process: an `fstat` scan of 0..`PSBUN_MAX_FDS`+64 takes about 3 ms on the console.
+
+Second psbun run (after these fixes, stopped by the user before `ShortLeak`): the 33 tests it reached passed, including Backpressure, DrainTimeout, Bodies, GracefulShutdown, Errors, Ops and Reload. Cancellation, Sighup, Supervisor, Timeouts, Tls and WebSocket had passed in the first run. `compare.py` reports `same` for every test except the known client-timing case in `serve/contract/known-differences.json`. The SSH drop test (`serve/contract/test_ssh.py`) and the psbun soak were not run.
+
+Reference soak (host, Bun 1.4.5, `soak/soak.py --target ref --duration 1800`): 1,434,950 requests, 0 unexpected statuses, 0 refused, no restart, `/hello` p99 1 ms, fds back to 7 after idle, RSS flat at 51–54 MiB. Only the slope criterion failed (1.86 MiB/h): ±1 MiB GC jitter over 25 min is above a 1 MiB/h threshold. The first hour of the stopped 24 h run stayed at 53–55 MiB and 39 fds over 2.9 M requests.
 
 ## Bun 1.4.5 security update (2026-12-06)
 

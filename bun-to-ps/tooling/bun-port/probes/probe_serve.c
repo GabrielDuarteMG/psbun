@@ -325,6 +325,65 @@ out:
     return failed;
 }
 
+/* F: the same batch as C with EV_RECEIPT and a receipt slot per change (the uSockets kevent64
+ * shim fix): every change is applied and reported, the failed delete as EV_ERROR/ENOENT. */
+static int check_f(void)
+{
+    struct sockaddr_in bound;
+    int lfd = listener(&bound, 1);
+    if (lfd < 0)
+    {
+        CHECK_FAIL("F", "listener errno=%d", errno);
+        return 1;
+    }
+    int kq = kqueue(), cfd = client(&bound), sfd = -1, failed = 1;
+    if (kq < 0 || cfd < 0)
+    {
+        CHECK_FAIL("F", "setup errno=%d", errno);
+        goto out;
+    }
+    struct kevent changes[2], event;
+    EV_SET(&changes[0], cfd, EVFILT_READ, EV_DELETE | EV_RECEIPT, 0, 0, NULL);
+    EV_SET(&changes[1], cfd, EVFILT_READ, EV_ADD | EV_RECEIPT, 0, 0, NULL);
+    struct timespec zero = {0, 0};
+    int r = kevent(kq, changes, 2, changes, 2, &zero);
+    PROBE_LOG(NAME, "check F: receipt ret=%d errno=%d [0] flags=%#x data=%ld [1] flags=%#x data=%ld", r,
+              r < 0 ? errno : 0, r > 0 ? changes[0].flags : 0, r > 0 ? (long)changes[0].data : 0,
+              r > 1 ? changes[1].flags : 0, r > 1 ? (long)changes[1].data : 0);
+    if (r != 2 || !(changes[0].flags & EV_ERROR) || changes[0].data != ENOENT ||
+        !(changes[1].flags & EV_ERROR) || changes[1].data != 0)
+    {
+        CHECK_FAIL("F", "receipts not as expected");
+        goto out;
+    }
+    if (kq_readable(lfd, 1000) == 1)
+        sfd = accept(lfd, NULL, NULL);
+    char byte = 'x';
+    if (sfd < 0 || send(sfd, &byte, 1, MSG_NOSIGNAL) != 1)
+    {
+        CHECK_FAIL("F", "server side errno=%d", errno);
+        goto out;
+    }
+    struct timespec timeout = {0, 500000000};
+    int got = kevent(kq, NULL, 0, &event, 1, &timeout);
+    if (got != 1 || event.filter != EVFILT_READ || (int)event.ident != cfd)
+    {
+        CHECK_FAIL("F", "EV_ADD after the failed delete not applied (got=%d)", got);
+        goto out;
+    }
+    CHECK_OK("F");
+    failed = 0;
+out:
+    if (sfd >= 0)
+        close(sfd);
+    if (cfd >= 0)
+        close(cfd);
+    if (kq >= 0)
+        close(kq);
+    close(lfd);
+    return failed;
+}
+
 int main(void)
 {
     PROBE_START(NAME);
@@ -334,6 +393,7 @@ int main(void)
     failures += check_b();
     check_c();
     failures += check_d();
+    failures += check_f();
     if (lfd >= 0)
     {
         failures += check_e(lfd, &bound);
