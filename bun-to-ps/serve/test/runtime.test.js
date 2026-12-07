@@ -154,3 +154,20 @@ test("per-method route objects are wrapped, static Responses are not", async () 
   expect(await s.text()).toBe("static");
   expect(s.headers.get("x-request-id")).toBeNull();
 });
+
+test("rss unavailable (psbun) reports null and keeps serving", async () => {
+  const original = process.memoryUsage.rss;
+  process.memoryUsage.rss = () => {
+    throw new Error("Failed to get memory usage");
+  };
+  try {
+    start({ fetch: () => new Response("x") }, { monitorIntervalMs: 100 });
+    await Bun.sleep(250);
+    const body = await (await fetch(url("/healthz"))).json();
+    expect(body.rssBytes).toBeNull();
+    expect(await (await fetch(url("/x"))).text()).toBe("x");
+    expect(lines.join("")).toContain("rss unavailable");
+  } finally {
+    process.memoryUsage.rss = original;
+  }
+});

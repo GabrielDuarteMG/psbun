@@ -1,1 +1,3 @@
-{}
+{
+ "Bodies.test_chunked_over_limit": "both answer 413 and close; over the LAN the client is still uploading when psbun closes, so it sees EPIPE before reading the 413 (client timing, not server behaviour)"
+}

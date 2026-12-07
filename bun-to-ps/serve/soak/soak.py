@@ -129,6 +129,7 @@ def slope_mib_per_hour(samples):
 
 def evaluate(samples, idle_fds, stats: Stats, duration, target, start_pid):
     warm = min(600, duration / 6)
+    samples = [s for s in samples if s['rssBytes'] is not None]
     base = [s for s in samples if warm <= s['t'] <= 2 * warm] or [s for s in samples if s['t'] >= warm][:1]
     post = [s for s in samples if s['t'] >= warm]
     checks = {}
@@ -184,20 +185,14 @@ def main(argv=None) -> int:
         for w in workers:
             w.start()
         samples, t0 = [], time.monotonic()
-        fd_every = 300 if options.target == 'psbun' else options.sample_interval
-        last_fd, last_fd_t = None, -fd_every
         next_sample = 0.0
         while (elapsed := time.monotonic() - t0) < options.duration:
             if elapsed >= next_sample:
                 try:
                     h = instance.health()
-                    if options.target == 'psbun':
-                        if elapsed - last_fd_t >= fd_every:
-                            last_fd, last_fd_t = instance.fd_count(), elapsed
-                        fds = last_fd
-                    else:
-                        fds = h['fds']
-                    samples.append({'t': round(elapsed, 1), 'rssBytes': h['rssBytes'], 'fds': fds,
+                    if h['rssBytes'] is None and hasattr(instance, 'rss_bytes'):
+                        h['rssBytes'] = instance.rss_bytes()  # psbun: from shsrv ps
+                    samples.append({'t': round(elapsed, 1), 'rssBytes': h['rssBytes'], 'fds': h['fds'],
                                     'pid': h['pid'], 'restarts': h['restarts'], 'requests': stats.requests})
                     print(json.dumps(samples[-1]), flush=True)
                 except (OSError, http.client.HTTPException, ValueError) as error:

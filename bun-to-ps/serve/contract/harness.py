@@ -71,6 +71,8 @@ _OBSERVED_HEADERS = ('content-type', 'content-length', 'transfer-encoding', 'con
 def observe(test_id: str, response: 'Response', hash_body: bool = True) -> None:
     headers = {name: response.header(name) for name in _OBSERVED_HEADERS}
     headers['set-cookie'] = response.headers_all('set-cookie')
+    if not hash_body:  # host-dependent body (addresses, ports, stack paths): its length is too
+        headers['content-length'] = None
     RESULTS.setdefault(test_id, {'passed': False, 'observed': []})['observed'].append({
         'status': response.status,
         'headers': headers,
@@ -283,8 +285,16 @@ class Ps5Instance(Instance):
         return self.output
 
     def fd_count(self):
-        out = self.console.shell(f'procstat -f {self.pid}')
-        return max(0, len([line for line in out.splitlines() if line.strip()]) - 1)
+        # shsrv's procstat prints nothing for -f; health counts descriptors in-process (fstat scan).
+        return self.health()['fds']
+
+    def rss_bytes(self):
+        """RSS from shsrv `ps` ("Memory (MiB)" first value): psbun's process.memoryUsage fails."""
+        for line in self.console.shell('ps').splitlines():
+            fields = line.split()
+            if fields and fields[0] == str(self.pid) and '/' in fields:
+                return int(float(fields[fields.index('/') - 1]) * 1048576)
+        return None
 
     def stop(self):
         if self.detached:

@@ -39,6 +39,11 @@ def tearDownModule():
         TARGET.teardown()
 
 
+def _parse_ts(ts):
+    from datetime import datetime
+    return datetime.fromisoformat(ts.replace('Z', '+00:00')).timestamp()
+
+
 def _recorded(test_id, fn):
     @functools.wraps(fn)
     def run(self):
@@ -221,7 +226,10 @@ class Bodies(ContractCase):
 
 
 class Backpressure(ContractCase):
-    NAME = 'base'
+    NAME = 'backpressure'
+    # The paused client stalls the server's write; idleTimeout counts a stalled write as idle
+    # (on the PS5's small send buffer the 4 s base timeout closes it mid-body), so it is raised.
+    ENV = {'PSBUN_IDLE_TIMEOUT_S': '30'}
 
     def test_pull_stream_respects_slow_reader(self):
         before = self.stats()['bigPulledBytes']
@@ -489,11 +497,17 @@ class DrainTimeout(ContractCase):
         threading.Thread(target=lambda: self._swallow(Client(self.instance, timeout=70).get, '/slow?ms=60000'),
                          daemon=True).start()
         time.sleep(0.5)
-        start = time.monotonic()
         self.instance.signal('SIGTERM')
-        self.assertIsNotNone(self.instance.wait_exit(5))
-        self.assertLess(time.monotonic() - start, 5)
-        self.assertIn('drain timeout', self.instance.log_text())
+        self.assertIsNotNone(self.instance.wait_exit(30))
+        # Measured by the server's own log: console signal delivery and launcher exit reporting
+        # add harness latency that is not the server's.
+        records = {r['msg']: r for r in map(json.loads, (line for line in self.instance.log_text().splitlines()
+                                                          if line.startswith('{')))}
+        self.assertIn('drain timeout', records)
+        begin = records['shutdown begin']['ts']
+        end = records['shutdown complete']['ts']
+        elapsed = (_parse_ts(end) - _parse_ts(begin))
+        self.assertTrue(1.9 <= elapsed < 5, elapsed)
 
     @staticmethod
     def _swallow(fn, *args):
@@ -563,17 +577,19 @@ class ShortLeak(ContractCase):
     def _mixed(self, worker):
         client = Client(self.instance)
         conn = client.connection()
+        requests = [('GET', '/hello', None), ('POST', '/echo', b'e' * 4096), ('GET', '/stream?kb=64', None),
+                    ('GET', '/throw', None)]
         try:
             for i in range(225):
-                kind = i % 4
-                if kind == 0:
-                    client.request('GET', '/hello', conn=conn)
-                elif kind == 1:
-                    client.request('POST', '/echo', body=b'e' * 4096, conn=conn)
-                elif kind == 2:
-                    client.request('GET', '/stream?kb=64', conn=conn)
-                else:
-                    client.request('GET', '/throw', conn=conn)
+                method, path, body = requests[i % 4]
+                try:
+                    client.request(method, path, body=body, conn=conn)
+                except (harness.http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError):
+                    # Bun's idle timer ticks every 4 s: a keep-alive socket idle at that tick can be
+                    # closed between two requests (both runtimes). Retry once on a new connection.
+                    conn.close()
+                    conn = client.connection()
+                    client.request(method, path, body=body, conn=conn)
             for _ in range(25):
                 self._cancelled_stream()
         finally:

@@ -1,15 +1,36 @@
 // psbun-serve runtime: upstream Bun.serve plus drain, health, limits, timeouts and request logs.
 // GPL-3.0-or-later.
-import { readdirSync } from "node:fs";
+import { fstatSync, readdirSync } from "node:fs";
 
 const REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/;
 const json = (status, body, extra) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...extra } });
 
-function countFds() {
-  if (process.platform !== "linux") return null; // FreeBSD /dev/fd without fdescfs shows only 0-2.
+// Open descriptors. Linux: /proc/self/fd. Elsewhere (psbun: /dev/fd without fdescfs shows only
+// 0-2) an fstat scan of 0..limit, about 3 ms for 1088 descriptors on the PS5.
+function countFds(limit) {
+  if (process.platform === "linux") {
+    try {
+      return readdirSync("/proc/self/fd").length - 1; // minus the descriptor readdir itself opened
+    } catch {
+      return null;
+    }
+  }
+  let open = 0;
+  for (let fd = 0; fd < limit; fd++) {
+    try {
+      fstatSync(fd);
+      open++;
+    } catch {}
+  }
+  return open;
+}
+
+// psbun: process.memoryUsage.rss() fails with ENOMEM (sysctl KERN_PROC_PID into the SDK's
+// kinfo_proc). Like fds, rss is then reported as null and the memory limit cannot trigger.
+function readRss() {
   try {
-    return readdirSync("/proc/self/fd").length - 1; // minus the descriptor readdir itself opened
+    return process.memoryUsage.rss();
   } catch {
     return null;
   }
@@ -18,7 +39,8 @@ function countFds() {
 export function createServer(options, config, log) {
   const startedAt = Date.now();
   const counters = { aborted: 0, timeouts: 0, rejected: 0 };
-  const sample = { loopLagMs: 0, rssBytes: process.memoryUsage.rss(), fds: countFds() };
+  const sample = { loopLagMs: 0, rssBytes: readRss(), fds: countFds(config.maxFds + 64) };
+  if (sample.rssBytes === null) log.warn("rss unavailable, memory limit disabled");
   let draining = false;
   let shutdownPromise = null;
   let server;
@@ -137,9 +159,9 @@ export function createServer(options, config, log) {
     sample.loopLagMs = Math.max(0, Math.round(now - last - config.monitorIntervalMs));
     last = now;
     if (sample.loopLagMs > 200) log.warn("event loop lag", { loopLagMs: sample.loopLagMs });
-    sample.rssBytes = process.memoryUsage.rss();
-    sample.fds = countFds();
-    overRss = sample.rssBytes > config.maxRssBytes ? overRss + 1 : 0;
+    sample.rssBytes = readRss();
+    sample.fds = countFds(config.maxFds + 64);
+    overRss = sample.rssBytes !== null && sample.rssBytes > config.maxRssBytes ? overRss + 1 : 0;
     if (overRss >= 3 && !draining) {
       log.error("memory limit", { rssBytes: sample.rssBytes, maxRssBytes: config.maxRssBytes });
       handle.exitCode = 75;
